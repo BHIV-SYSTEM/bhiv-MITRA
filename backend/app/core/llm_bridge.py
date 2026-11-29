@@ -418,17 +418,23 @@ class LLMBridge:
 
         # 1. Plain Greetings & Variations
         if re.search(r"\b(hi|hello|hey|good morning|good evening|good afternoon|namaste|hlo|helo|hii|hiii|hola|bonjour|yo)\b", user_msg) or user_msg in ("hi", "hello", "hey", "hii", "hiii"):
-            return (
-                "### **Hello! I'm MITRA** 👋\n\n"
-                "I'm your **Universal AI Companion**. How can I assist you today?\n\n"
-                "**Here are things I can help you with:**\n"
-                "• 💬 **Conversations & Answers** — Ask questions, brainstorm, or explore ideas\n"
-                "• 📅 **Calendar & Scheduling** — Manage meetings, check availability, and plan your day\n"
-                "• 📋 **Tasks & Projects** — Track priorities, to-dos, and daily progress\n"
-                "• ⏰ **Reminders & Alerts** — Set timely notifications and follow-ups\n"
-                "• ✉️ **Emails & Messaging** — Draft, review, and organize communications\n"
-                "• 🔍 **Search & Knowledge** — Research topics, summarize info, and find quick insights"
-            )
+            user_name = "there"
+            for m in messages:
+                if m.get("role") == "system":
+                    content = m.get("content", "")
+                    match = re.search(r"operations layer for\s+([^.\n]+)", content, re.IGNORECASE)
+                    if match:
+                        extracted = match.group(1).strip()
+                        if extracted and extracted.lower() not in ("there", "user", "guest", "anonymous", "user_default"):
+                            user_name = extracted.split()[0]
+                            break
+                    match_facts = re.search(r"-\s*name:\s*([^\n]+)", content, re.IGNORECASE)
+                    if match_facts:
+                        extracted = match_facts.group(1).strip()
+                        if extracted and extracted.lower() not in ("there", "user", "guest", "anonymous", "user_default"):
+                            user_name = extracted.split()[0]
+                            break
+            return f"Hello {user_name}! How can I help you today? I can help with your schedule, tasks, emails, or learning something new."
 
         # 2. How are you & status inquiries
         if re.search(r"how (are|r) (you|yoiu|yoo|u|ya|yall|y'all)|how('s| is) it going|what('s|s) up|wbu", user_msg):

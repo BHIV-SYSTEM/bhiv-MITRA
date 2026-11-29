@@ -231,8 +231,26 @@ export class ConversationPanel {
   }
 
   async fetchDynamicGreeting() {
-    const defaultGreeting = "Hello! I'm MITRA, your canonical companion across the BHIV Ecosystem. How can I help you today?";
-    const defaultActions = ['📅 Plan My Day', '📋 Tasks & To-Dos', '📱 Connect WhatsApp / Telegram', '📰 Samachar News'];
+    let userName = 'there';
+    try {
+      const storedName = (typeof localStorage !== 'undefined') ? (localStorage.getItem('mitra_user_name') || localStorage.getItem('user_name')) : null;
+      if (storedName && storedName.trim() && !['user', 'user_default', 'guest', 'anonymous'].includes(storedName.trim().toLowerCase())) {
+        userName = storedName.trim().split(' ')[0];
+      } else if (typeof localStorage !== 'undefined') {
+        const storedUser = localStorage.getItem('user') || localStorage.getItem('mitra_user');
+        if (storedUser) {
+          const u = JSON.parse(storedUser);
+          if (u && u.name && u.name.trim() && !['user', 'user_default', 'guest', 'anonymous'].includes(u.name.trim().toLowerCase())) {
+            userName = u.name.trim().split(' ')[0];
+          } else if (u && u.email && u.email.includes('@')) {
+            userName = u.email.split('@')[0];
+          }
+        }
+      }
+    } catch (e) {}
+
+    const defaultGreeting = `Hello ${userName}! How can I help you today? I can help with your schedule, tasks, emails, or learning something new.`;
+    const defaultActions = ['📅 Plan My Day', '📋 Tasks & To-Dos', '⏰ Set a Reminder', '✉️ Draft an Email'];
     try {
       const userId = this.contextStore ? this.contextStore.getUserId() : null;
       if (!userId) {
@@ -256,7 +274,7 @@ export class ConversationPanel {
     }
   }
 
-  showTypingIndicator(title = 'Thinking & Processing...', subtitle = 'Evaluating query across BHIV Control Plane & Ecosystem') {
+  showTypingIndicator(title = 'Thinking & Processing...', subtitle = 'Preparing response...') {
     let row = this.element.querySelector('#mitra-typing-indicator');
     if (row) {
       const titleEl = row.querySelector('.typing-indicator-title');

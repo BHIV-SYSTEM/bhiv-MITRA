@@ -2783,15 +2783,32 @@ export class ControlPlane {
 
     // 1. Greetings
     if (/^(hi|hello|hey|namaste|greetings|good\s*(morning|afternoon|evening)|kaise\s*ho)/i.test(q)) {
+      let userName = 'there';
+      try {
+        const storedName = (typeof localStorage !== 'undefined') ? (localStorage.getItem('mitra_user_name') || localStorage.getItem('user_name')) : null;
+        if (storedName && storedName.trim() && !['user', 'user_default', 'guest', 'anonymous'].includes(storedName.trim().toLowerCase())) {
+          userName = storedName.trim().split(' ')[0];
+        } else if (typeof localStorage !== 'undefined') {
+          const storedUser = localStorage.getItem('user') || localStorage.getItem('mitra_user');
+          if (storedUser) {
+            const u = JSON.parse(storedUser);
+            if (u && u.name && u.name.trim() && !['user', 'user_default', 'guest', 'anonymous'].includes(u.name.trim().toLowerCase())) {
+              userName = u.name.trim().split(' ')[0];
+            } else if (u && u.email && u.email.includes('@')) {
+              userName = u.email.split('@')[0];
+            }
+          }
+        }
+      } catch (e) {}
+
       return {
-        message: "👋 **Hello! I'm Mitra**, your Universal AI Companion across the BHIV Ecosystem.\n\nHow can I help you today? You can ask me about:\n- 📰 **Samachar** (Verified news intelligence)\n- 🎓 **UniGuru** (Kosha textbook curriculum & physics concepts)\n- 🌉 **SETU** (Real-time operational inventory & supply chain)\n- 📊 **Artha** (Tally cloud financial ledger & accounting)\n- 💬 **WhatsApp Web Automation** (QR Scan & Phone Pairing)",
+        message: `Hello ${userName}! How can I help you today? I can help with your schedule, tasks, emails, or learning something new.`,
         intent: 'greeting',
         suggested_actions: [
-          '📰 Latest News',
-          '🎓 Explain Quantum Physics',
-          '🌉 Check SETU Inventory',
-          '📊 Artha Financial Ledger',
-          '💬 Open WhatsApp'
+          '📅 Plan My Day',
+          '📋 Tasks & To-Dos',
+          '⏰ Set a Reminder',
+          '✉️ Draft an Email'
         ]
       };
     }
