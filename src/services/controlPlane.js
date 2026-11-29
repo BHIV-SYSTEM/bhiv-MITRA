@@ -2784,14 +2784,13 @@ export class ControlPlane {
     // 1. Greetings
     if (/^(hi|hello|hey|namaste|greetings|good\s*(morning|afternoon|evening)|kaise\s*ho)/i.test(q)) {
       return {
-        message: "👋 **Hello! I'm Mitra**, your Universal AI Companion across the BHIV Ecosystem.\n\nHow can I help you today? You can ask me about:\n- 📰 **Samachar** (Verified news intelligence)\n- 🎓 **UniGuru** (Kosha textbook curriculum & physics concepts)\n- 🌉 **SETU** (Real-time operational inventory & supply chain)\n- 📊 **Artha** (Tally cloud financial ledger & accounting)\n- 💬 **WhatsApp Web Automation** (QR Scan & Phone Pairing)",
+        message: "👋 **Hello! I'm Mitra**, your Universal AI Companion.\n\nHow can I help you today? You can ask me to:\n- 📅 **Plan your day & calendar**\n- 📋 **Manage tasks & to-dos**\n- ⏰ **Set reminders & alerts**\n- ✉️ **Draft emails & messages**\n- 🔍 **Search knowledge & answer questions**",
         intent: 'greeting',
         suggested_actions: [
-          '📰 Latest News',
-          '🎓 Explain Quantum Physics',
-          '🌉 Check SETU Inventory',
-          '📊 Artha Financial Ledger',
-          '💬 Open WhatsApp'
+          '📅 Plan My Day',
+          '📋 Tasks & To-Dos',
+          '⏰ Set a Reminder',
+          '✉️ Draft an Email'
         ]
       };
     }
@@ -2917,9 +2916,9 @@ export class ControlPlane {
 
     // 8. General fallback
     return {
-      message: `I'm analyzing your request: **"${text}"**.\n\nI can help you explore concepts via **UniGuru**, check verified news through **Samachar**, manage your **Tasks & Calendar**, or execute workflows across the BHIV Ecosystem.\n\nHow would you like to proceed?`,
+      message: `I'm analyzing your request: **"${text}"**.\n\nI can help you answer questions, manage your **Tasks & Calendar**, draft communications, or organize your workflows.\n\nHow would you like to proceed?`,
       intent: 'general',
-      suggested_actions: ['🎓 UniGuru Concepts', '📰 Samachar News', '📋 Add to Tasks', '📅 Plan My Day']
+      suggested_actions: ['📅 Plan My Day', '📋 Add to Tasks', '⏰ Set a Reminder', '✉️ Draft an Email']
     };
   }
 

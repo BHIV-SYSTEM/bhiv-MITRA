@@ -420,31 +420,31 @@ class LLMBridge:
         if re.search(r"\b(hi|hello|hey|good morning|good evening|good afternoon|namaste|hlo|helo|hii|hiii|hola|bonjour|yo)\b", user_msg) or user_msg in ("hi", "hello", "hey", "hii", "hiii"):
             return (
                 "### **Hello! I'm MITRA** 👋\n\n"
-                "I'm your **Universal AI Companion** for the BHIV Ecosystem. How can I assist you today?\n\n"
-                "**Explore Ecosystem Capabilities:**\n"
-                "• 📰 **Samachar** — Live verified news intelligence & source auditing\n"
-                "• 🌉 **SETU** — Enterprise supply chain, operations & live inventory lookup\n"
-                "• 🎓 **UniGuru & Gurukul** — Deep educational concept breakdown & interactive learning\n"
-                "• 💰 **Artha / Samruddhi** — Portfolio analysis & financial overview\n"
-                "• 💬 **WhatsApp** — Automated messaging & real-time notification alerts\n"
-                "• ⏰ **Reminders & Tasks** — Smart scheduling & daily planning"
+                "I'm your **Universal AI Companion**. How can I assist you today?\n\n"
+                "**Here are things I can help you with:**\n"
+                "• 💬 **Conversations & Answers** — Ask questions, brainstorm, or explore ideas\n"
+                "• 📅 **Calendar & Scheduling** — Manage meetings, check availability, and plan your day\n"
+                "• 📋 **Tasks & Projects** — Track priorities, to-dos, and daily progress\n"
+                "• ⏰ **Reminders & Alerts** — Set timely notifications and follow-ups\n"
+                "• ✉️ **Emails & Messaging** — Draft, review, and organize communications\n"
+                "• 🔍 **Search & Knowledge** — Research topics, summarize info, and find quick insights"
             )
 
         # 2. How are you & status inquiries
         if re.search(r"how (are|r) (you|yoiu|yoo|u|ya|yall|y'all)|how('s| is) it going|what('s|s) up|wbu", user_msg):
-            return "### **I'm doing great, thank you!** ✨\n\nAll MITRA ecosystem bridges are operational. I'm here and fully ready to assist you. What would you like to work on?"
+            return "### **I'm doing great, thank you!** ✨\n\nI'm active, connected, and fully ready to assist you. What would you like to work on today?"
 
         # 3. Self-Identity
         if re.search(r"\b(who are you|what is mitra|what are you|introduce yourself)\b", user_msg):
             return (
                 "### **I am MITRA — Universal AI Companion** ✦\n\n"
-                "I serve as the unified intelligence layer across the **BHIV Ecosystem**:\n\n"
-                "1. **🎓 UniGuru & Gurukul**: Universal learning assistant and interactive educational workspace.\n"
-                "2. **🌉 SETU**: Runtime bridge connecting inter-app operations, stock, and inventory.\n"
-                "3. **💰 Artha / Samruddhi**: Comprehensive wealth management, trade tracking, and financial intelligence.\n"
-                "4. **📰 Samachar**: Real-time news analysis, fact-checking, and credibility rating.\n"
-                "5. **💬 WhatsApp Web Automation**: Dual authentication (QR & Pairing Code), contact search, and instant messaging.\n\n"
-                "Ask me anything about these modules, or give me a task to execute!"
+                "I am your personal AI companion designed to seamlessly integrate across your tools and workflows to help you communicate, organize, and accomplish tasks effortlessly:\n\n"
+                "1. **💬 Intelligent Assistance**: Conversational reasoning, writing help, and creative brainstorming.\n"
+                "2. **📅 Calendar & Planning**: Coordinate events, check schedules, and optimize your time.\n"
+                "3. **📋 Task Management**: Organize to-do lists, track deadlines, and monitor priorities.\n"
+                "4. **✉️ Communications**: Compose and manage emails, messages, and reminders.\n"
+                "5. **🧠 Memory & Context**: Retain important preferences and context across your conversations.\n\n"
+                "How can I assist you today?"
             )
 
         # 4. Samachar (News Intelligence)
