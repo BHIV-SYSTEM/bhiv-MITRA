@@ -22,7 +22,7 @@ class CompanionPersonality:
     name: str = "Mitra"
     tone: PersonalityTone = "friendly"
     response_style: str = "clear, warm, and direct"
-    greeting_template: str = "Good {time_of_day}, {user_name}. How can I help you today?"
+    greeting_template: str = "Hello {user_name}! How can I help you today? I can help with your schedule, tasks, emails, or learning something new."
     thinking_message: str = "Let me look into that..."
     error_message: str = "I had a little trouble with that. Want to try again?"
     capability_confirm_template: str = "Done — {action_summary}."
@@ -37,7 +37,7 @@ class CompanionPersonality:
             response_style=os.getenv("COMPANION_RESPONSE_STYLE", "clear, warm, and direct"),
             greeting_template=os.getenv(
                 "COMPANION_GREETING",
-                "Good {time_of_day}, {user_name}. How can I help you today?"
+                "Hello {user_name}! How can I help you today? I can help with your schedule, tasks, emails, or learning something new."
             ),
         )
 

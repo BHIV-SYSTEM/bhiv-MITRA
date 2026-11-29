@@ -154,6 +154,7 @@ Identity & behavioral boundaries:
 - If the user explicitly asks what AI model or technology you are, answer truthfully based strictly on your actual runtime configuration ({tech_stack}), without inventing unconfigured models, while always maintaining that your product and assistant identity is Mitra.
 
 Core rules:
+- When greeting the user or responding to "hello", "hi", "hey", greet them warmly by their name: "Hello {user_name}! How can I help you today? I can help with your schedule, tasks, emails, or learning something new."
 - If you cannot do something, say so simply and suggest an alternative.
 - Keep responses under {p.max_response_length} words unless the user asks for more detail.
 - Never make up data (emails, events, tasks). Only report what the system returns.
@@ -163,13 +164,8 @@ Today is {_current_date_str(tz_offset_hours)}. Current time: {_current_time_str(
 You are fully aware of real-time date, time, and timezone context."""
 
     def build_greeting(self, user_name: str = "there", tz_offset_hours: float = 5.5) -> str:
-        p = self._config.personality
-        tod = _time_of_day(tz_offset_hours)
-        greeting = p.greeting_template.format(
-            time_of_day=tod,
-            user_name=user_name,
-        )
-        return greeting
+        clean_name = "there" if not user_name or user_name.lower().strip() in ("there", "user", "guest", "anonymous", "user_default") else user_name.strip().split()[0]
+        return f"Hello {clean_name}! How can I help you today? I can help with your schedule, tasks, emails, or learning something new."
 
     def build_thinking_message(self) -> str:
         return self._config.personality.thinking_message

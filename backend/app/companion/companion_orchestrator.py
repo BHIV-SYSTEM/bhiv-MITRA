@@ -9,6 +9,7 @@ message → context/session → normalize & coreference → store user turn (onc
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 import json
@@ -973,8 +974,8 @@ class CompanionOrchestrator:
     async def get_greeting(self, user_id: str) -> str:
         """Return a personalized greeting for the user."""
         facts = await companion_memory.get_user_facts(user_id)
-        raw_name = facts.get("name") or "User"
-        user_name = "User" if raw_name.lower() in ("there", "user_default", "using", "anonymous") else raw_name
+        raw_name = facts.get("name") or ""
+        user_name = "there" if not raw_name or raw_name.lower().strip() in ("there", "user_default", "using", "anonymous", "user", "guest") else raw_name.strip().split()[0]
         return personality_engine.build_greeting(user_name=user_name)
 
     # ── private helpers ───────────────────────────────────────────
@@ -1073,7 +1074,21 @@ class CompanionOrchestrator:
     ) -> AsyncIterator[str]:
         """Stream general LLM conversation tokens with full context & live web/market integration."""
         facts = await companion_memory.get_user_facts(user_id)
-        user_name = facts.get("name") or "there"
+        raw_name = facts.get("name") or ""
+        display_name = "there" if not raw_name or raw_name.lower().strip() in ("there", "user", "guest", "anonymous", "user_default", "using") else raw_name.strip().split()[0]
+        user_name = display_name
+
+        # Intercept simple greetings to provide instant, perfectly personalized greeting response
+        msg_clean = re.sub(r"[^\w\s]", "", (raw_message or message).lower()).strip()
+        _GREETING_WORDS = {
+            "hi", "hello", "hey", "hlo", "namaste", "good morning", "good evening", "good afternoon",
+            "hii", "hiii", "hola", "bonjour", "yo", "greeting", "greetings"
+        }
+        if msg_clean in _GREETING_WORDS or re.fullmatch(r"(hi+|hey+|hello+|hlo+|namaste)(\s+there)?", msg_clean):
+            greeting_resp = f"Hello {display_name}! How can I help you today? I can help with your schedule, tasks, emails, or learning something new."
+            yield greeting_resp
+            return
+
         system_prompt = personality_engine.build_system_prompt(
             user_name=user_name,
             user_facts=facts,

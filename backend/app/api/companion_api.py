@@ -69,6 +69,13 @@ async def companion_chat(
     Derives identity strictly from authenticated JWT context.
     """
     auth_user_id = current_user["user_id"]
+    raw_user_name = current_user.get("name") or current_user.get("user_name") or ""
+    if raw_user_name and raw_user_name.strip().lower() not in ("guest user", "guest", "user", "user_default", "anonymous"):
+        first_name = raw_user_name.strip().split()[0]
+        try:
+            await companion_memory.set_fact(auth_user_id, "name", first_name)
+        except Exception:
+            pass
     if not request.message or not request.message.strip():
         return JSONResponse(status_code=400, content={"error": "message is required"})
 
@@ -100,6 +107,13 @@ async def companion_chat_stream(
     and terminates with data: [DONE].
     """
     auth_user_id = current_user["user_id"]
+    raw_user_name = current_user.get("name") or current_user.get("user_name") or ""
+    if raw_user_name and raw_user_name.strip().lower() not in ("guest user", "guest", "user", "user_default", "anonymous"):
+        first_name = raw_user_name.strip().split()[0]
+        try:
+            await companion_memory.set_fact(auth_user_id, "name", first_name)
+        except Exception:
+            pass
     if not request.message or not request.message.strip():
         return JSONResponse(status_code=400, content={"error": "message is required"})
 
