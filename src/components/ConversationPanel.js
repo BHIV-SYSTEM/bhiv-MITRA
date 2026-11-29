@@ -231,8 +231,8 @@ export class ConversationPanel {
   }
 
   async fetchDynamicGreeting() {
-    const defaultGreeting = "Hello! I'm MITRA, your canonical companion across the BHIV Ecosystem. How can I help you today?";
-    const defaultActions = ['📅 Plan My Day', '📋 Tasks & To-Dos', '📱 Connect WhatsApp / Telegram', '📰 Samachar News'];
+    const defaultGreeting = "Hello! I'm MITRA, your personal AI companion. How can I help you today?";
+    const defaultActions = ['📅 Plan My Day', '📋 Tasks & To-Dos', '⏰ Set a Reminder', '✉️ Draft an Email'];
     try {
       const userId = this.contextStore ? this.contextStore.getUserId() : null;
       if (!userId) {
