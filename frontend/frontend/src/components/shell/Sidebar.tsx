@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   MessageCircle, Calendar, CheckSquare, Bell, BookOpen,
   Settings, ChevronLeft, ChevronRight, Play, X, User, TrendingUp,
+  SquarePen, Trash2,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useCompanionStore, resolveDisplayName } from '../../store/companion.store';
@@ -34,15 +35,33 @@ interface Props {
 const DesktopSidebar: React.FC<Props> = ({
   activeSection = 'chat', onSectionChange,
 }) => {
-  const { sidebar, toggleSidebar } = useCompanionStore();
+  const {
+    sidebar, toggleSidebar, chatSessions, activeChatId,
+    startNewChat, switchChatSession, deleteChatSession,
+  } = useCompanionStore();
   const collapsed = sidebar === 'collapsed';
 
   return (
     <aside className={cn(
       'zone-sidebar bg-surface-raised border-r border-border-subtle flex flex-col overflow-hidden transition-all duration-300',
     )}>
-      {/* Nav items */}
-      <nav className="flex-1 py-3 px-2 space-y-0.5" role="navigation" aria-label="Main navigation">
+      {/* New Chat Button */}
+      <div className="px-2 pt-3 pb-1">
+        <button
+          onClick={() => {
+            startNewChat();
+            onSectionChange?.('chat');
+          }}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-surface-elevated border border-border-subtle text-text-primary hover:border-brand/40 hover:bg-surface-overlay transition-all text-left"
+          title="New chat"
+        >
+          <SquarePen size={15} className="flex-shrink-0 text-brand-light" />
+          {!collapsed && <span className="text-xs font-medium whitespace-nowrap">New chat</span>}
+        </button>
+      </div>
+
+      {/* Nav items + Recents */}
+      <nav className="flex-1 py-2 px-2 space-y-0.5 overflow-y-auto" role="navigation" aria-label="Main navigation">
         {navItems.map(item => {
           const active = activeSection === item.id;
           return (
@@ -82,6 +101,51 @@ const DesktopSidebar: React.FC<Props> = ({
             </button>
           );
         })}
+
+        {/* Recents Chat History (ChatGPT-style) */}
+        {!collapsed && (
+          <div className="pt-4 pb-2">
+            <div className="px-2.5 pb-1.5 text-[11px] font-semibold text-text-muted uppercase tracking-wider">
+              Recents
+            </div>
+            {chatSessions.length === 0 ? (
+              <p className="px-2.5 py-1 text-[11px] text-text-muted/70">No recent chats yet</p>
+            ) : (
+              <div className="space-y-0.5">
+                {chatSessions.map(session => {
+                  const isCurrent = activeChatId === session.id && activeSection === 'chat';
+                  return (
+                    <div
+                      key={session.id}
+                      className={cn(
+                        'group flex items-center gap-1 px-2.5 py-1.5 rounded-lg cursor-pointer transition-all',
+                        isCurrent
+                          ? 'bg-surface-overlay text-text-primary'
+                          : 'text-text-secondary hover:bg-surface-overlay/70 hover:text-text-primary',
+                      )}
+                      onClick={() => {
+                        switchChatSession(session.id);
+                        onSectionChange?.('chat');
+                      }}
+                    >
+                      <span className="flex-1 text-xs truncate">{session.title}</span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteChatSession(session.id);
+                        }}
+                        className="opacity-0 group-hover:opacity-100 p-1 rounded hover:text-red-400 text-text-muted transition-opacity"
+                        title="Delete chat"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </nav>
 
       {/* Footer */}
@@ -152,7 +216,10 @@ const DesktopSidebar: React.FC<Props> = ({
 const MobileSidebarDrawer: React.FC<Props> = ({
   activeSection = 'chat', onSectionChange,
 }) => {
-  const { mobileMenuOpen, setMobileMenuOpen, userName, userEmail, isGuest } = useCompanionStore();
+  const {
+    mobileMenuOpen, setMobileMenuOpen, userName, userEmail, isGuest,
+    chatSessions, activeChatId, startNewChat, switchChatSession, deleteChatSession,
+  } = useCompanionStore();
   const displayName = resolveDisplayName({ name: userName, email: userEmail }, isGuest);
 
   const handleNav = (id: string) => {
@@ -205,8 +272,18 @@ const MobileSidebarDrawer: React.FC<Props> = ({
               </button>
             </div>
 
-            {/* Nav items */}
-            <nav className="flex-1 py-3 px-3 space-y-1" role="navigation" aria-label="Main navigation">
+            {/* Nav items + Recents */}
+            <nav className="flex-1 py-3 px-3 space-y-1 overflow-y-auto" role="navigation" aria-label="Main navigation">
+              <button
+                onClick={() => {
+                  startNewChat();
+                  handleNav('chat');
+                }}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 mb-2 rounded-xl bg-surface-elevated border border-border-subtle text-text-primary hover:border-brand/40 transition-all text-left cursor-pointer"
+              >
+                <SquarePen size={16} className="text-brand-light flex-shrink-0" />
+                <span className="text-sm font-medium">New chat</span>
+              </button>
               {navItems.map(item => {
                 const active = activeSection === item.id;
                 return (
@@ -247,6 +324,45 @@ const MobileSidebarDrawer: React.FC<Props> = ({
                 <span className="flex-shrink-0 text-sky-400">🔌</span>
                 <span className="text-sm">Integrations & Cloud Sync</span>
               </button>
+
+              {/* Recents Chat History */}
+              <div className="pt-4 pb-2">
+                <div className="px-3.5 pb-1.5 text-[11px] font-semibold text-text-muted uppercase tracking-wider">
+                  Recents
+                </div>
+                {chatSessions.length === 0 ? (
+                  <p className="px-3.5 py-1 text-xs text-text-muted/70">No recent chats yet</p>
+                ) : (
+                  chatSessions.map(session => {
+                    const isCurrent = activeChatId === session.id && activeSection === 'chat';
+                    return (
+                      <div
+                        key={session.id}
+                        className={cn(
+                          'flex items-center gap-2 px-3.5 py-2 rounded-xl cursor-pointer transition-all',
+                          isCurrent ? 'bg-surface-overlay text-text-primary' : 'text-text-secondary hover:bg-surface-overlay/70',
+                        )}
+                        onClick={() => {
+                          switchChatSession(session.id);
+                          handleNav('chat');
+                        }}
+                      >
+                        <span className="flex-1 text-xs truncate">{session.title}</span>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteChatSession(session.id);
+                          }}
+                          className="p-1 text-text-muted hover:text-red-400"
+                          title="Delete chat"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </nav>
 
             {/* Footer */}

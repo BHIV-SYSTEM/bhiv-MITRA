@@ -70,6 +70,13 @@ export interface DraftEditState {
   accountId?: string;
 }
 
+export interface ChatSession {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messages: Message[];
+}
+
 // ── Store Interface ─────────────────────────────────────
 interface CompanionStore {
   // Identity
@@ -96,6 +103,8 @@ interface CompanionStore {
 
   // Conversation
   messages:  Message[];
+  chatSessions: ChatSession[];
+  activeChatId: string;
   isLoading: boolean;
 
   // Structured Draft Editing
@@ -137,9 +146,12 @@ interface CompanionStore {
   toggleMobileMenu:     () => void;
   toggleMobileContext:  () => void;
 
-  addMessage:    (msg: Omit<Message, 'id' | 'timestamp'>) => void;
-  updateMessage: (id: string, updates: Partial<Message>) => void;
-  clearMessages: () => void;
+  addMessage:        (msg: Omit<Message, 'id' | 'timestamp'>) => void;
+  updateMessage:     (id: string, updates: Partial<Message>) => void;
+  clearMessages:     () => void;
+  startNewChat:      () => void;
+  switchChatSession: (chatId: string) => void;
+  deleteChatSession: (chatId: string) => void;
 
   setContextItems:  (items: ContextItem[]) => void;
   addContextItem:   (item: ContextItem) => void;
@@ -203,8 +215,10 @@ export const useCompanionStore = create<CompanionStore>()(
         companionName: (typeof localStorage !== 'undefined' && localStorage.getItem('mitra_companion_name') && localStorage.getItem('mitra_companion_name') !== 'Mitra Robot') ? (localStorage.getItem('mitra_companion_name') as string) : 'Mitra Companion',
         chatbotOpen: false,
 
-        messages:  [],
-        isLoading: false,
+        messages:     [],
+        chatSessions: [],
+        activeChatId: `chat_${Date.now()}`,
+        isLoading:    false,
 
         draftEditState: null,
 
@@ -278,20 +292,54 @@ export const useCompanionStore = create<CompanionStore>()(
         toggleMobileContext:  () => set(s => ({ mobileContextOpen: !s.mobileContextOpen })),
 
         // ── Messages ────────────────────────────────
-        addMessage: (msg) => set(s => ({
-          messages: [
-            ...s.messages,
-            {
-              ...msg,
-              id:        `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-              timestamp: new Date().toISOString(),
-            },
-          ],
-        })),
-        updateMessage: (id, updates) => set(s => ({
-          messages: s.messages.map(m => m.id === id ? { ...m, ...updates } : m),
-        })),
-        clearMessages: () => set({ messages: [] }),
+        addMessage: (msg) => set(s => {
+          const newMsg: Message = {
+            ...msg,
+            id:        `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            timestamp: new Date().toISOString(),
+          };
+          const nextMessages = [...s.messages, newMsg];
+          const firstUser = nextMessages.find(m => m.role === 'user');
+          if (!firstUser) {
+            return { messages: nextMessages };
+          }
+          const title = firstUser.content.trim().slice(0, 36) + (firstUser.content.trim().length > 36 ? '...' : '');
+          const chatId = s.activeChatId || `chat_${Date.now()}`;
+          const updatedSession: ChatSession = {
+            id: chatId,
+            title,
+            updatedAt: new Date().toISOString(),
+            messages: nextMessages,
+          };
+          const exists = s.chatSessions.some(cs => cs.id === chatId);
+          const nextSessions = exists
+            ? s.chatSessions.map(cs => cs.id === chatId ? updatedSession : cs)
+            : [updatedSession, ...s.chatSessions].slice(0, 40);
+          return { messages: nextMessages, activeChatId: chatId, chatSessions: nextSessions };
+        }),
+        updateMessage: (id, updates) => set(s => {
+          const nextMessages = s.messages.map(m => m.id === id ? { ...m, ...updates } : m);
+          const nextSessions = s.chatSessions.map(cs =>
+            cs.id === s.activeChatId
+              ? { ...cs, messages: nextMessages, updatedAt: new Date().toISOString() }
+              : cs
+          );
+          return { messages: nextMessages, chatSessions: nextSessions };
+        }),
+        clearMessages: () => set({ messages: [], activeChatId: `chat_${Date.now()}` }),
+        startNewChat: () => set({ messages: [], activeChatId: `chat_${Date.now()}` }),
+        switchChatSession: (chatId) => set(s => {
+          const found = s.chatSessions.find(cs => cs.id === chatId);
+          if (!found) return {};
+          return { activeChatId: found.id, messages: found.messages };
+        }),
+        deleteChatSession: (chatId) => set(s => {
+          const remaining = s.chatSessions.filter(cs => cs.id !== chatId);
+          if (s.activeChatId === chatId) {
+            return { chatSessions: remaining, messages: [], activeChatId: `chat_${Date.now()}` };
+          }
+          return { chatSessions: remaining };
+        }),
 
         // ── Context Panel ───────────────────────────────
         setContextItems:   (contextItems)  => set({ contextItems }),
