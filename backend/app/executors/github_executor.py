@@ -329,3 +329,44 @@ class GitHubExecutor:
                 f"Failed to fetch GitHub PR #{pull_number} in '{owner}/{repo}' for user '{user_id}': {e}"
             )
             return {"status": "failed", "error": str(e)}
+
+    def list_commits(
+        self, user_id: str, owner: str, repo: str, limit: int = 10
+    ) -> Dict[str, Any]:
+        """List recent commits for a repository using the user's connected GitHub token."""
+        try:
+            headers = self._get_headers(user_id)
+            res = requests.get(
+                f"{self.BASE_URL}/repos/{owner}/{repo}/commits",
+                headers=headers,
+                params={"per_page": min(limit, 50)},
+                timeout=10,
+            )
+            if res.status_code != 200:
+                return {
+                    "status": "failed",
+                    "error": f"GitHub API error (HTTP {res.status_code}): {res.text[:200]}",
+                }
+
+            commits = [
+                {
+                    "sha": c.get("sha", "")[:7],
+                    "message": (c.get("commit", {}).get("message") or "").splitlines()[0],
+                    "author": c.get("commit", {}).get("author", {}).get("name"),
+                    "date": c.get("commit", {}).get("author", {}).get("date"),
+                    "url": c.get("html_url"),
+                }
+                for c in res.json()
+            ]
+            return {
+                "status": "success",
+                "commits": commits,
+                "count": len(commits),
+                "method": "github_api",
+                "user_connected_account": True,
+            }
+        except Exception as e:
+            logger.error(
+                f"Failed to list GitHub commits for '{owner}/{repo}', user '{user_id}': {e}"
+            )
+            return {"status": "failed", "error": str(e)}

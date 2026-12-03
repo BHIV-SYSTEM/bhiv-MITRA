@@ -34,7 +34,8 @@ class GitHubOAuthProvider(BaseOAuthProvider):
 
     def _get_default_redirect_uri(self) -> str:
         return os.getenv(
-            "GITHUB_REDIRECT_URI", "http://localhost:8000/api/oauth/github/callback"
+            "GITHUB_REDIRECT_URI",
+            "https://mitra.blackholeinfiverse.com/api/auth/github/callback",
         ).strip()
 
     def get_authorization_url(

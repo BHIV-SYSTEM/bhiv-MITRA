@@ -187,6 +187,8 @@ async def start_oauth_flow(
 
 @router.get("/api/oauth/{provider}/callback")
 @router.post("/api/oauth/{provider}/callback")
+@router.get("/api/auth/{provider}/callback")
+@router.post("/api/auth/{provider}/callback")
 async def oauth_callback(
     provider: str,
     code: Optional[str] = Query(None),
@@ -491,6 +493,8 @@ async def list_user_connections(
     }
 
 @router.delete("/api/connections/{provider}")
+@router.post("/api/auth/{provider}/disconnect")
+@router.delete("/api/auth/{provider}/disconnect")
 async def disconnect_account(
     provider: str,
     current_user: Dict[str, Any] = Depends(get_current_user)
