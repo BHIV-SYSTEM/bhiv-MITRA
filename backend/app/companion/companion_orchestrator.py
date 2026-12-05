@@ -56,6 +56,13 @@ _CAPABILITY_INTENT_MAP: Dict[str, str] = {
     "orders":        "setu",
     "uniguru":       "uniguru",
     "knowledge":     "uniguru",
+    "github":        "github",
+    "list_repos":    "github",
+    "list_github_repos": "github",
+    "list_issues":   "github",
+    "create_issue":  "github",
+    "list_prs":      "github",
+    "list_commits":  "github",
 }
 
 # Patterns for direct self-referential / identity questions
@@ -527,6 +534,12 @@ class CompanionOrchestrator:
         elif intent in ("setu", "inventory", "stock", "orders") or any(kw in message.lower() for kw in ["inventory", "stock", "tea leaves", "setu", "sku"]):
             capability_name = "setu"
             intent = "setu"
+            is_knowledge = False
+        elif intent in ("github", "list_repos", "list_github_repos", "list_issues", "create_issue", "list_prs", "list_commits") or any(
+            kw in message.lower() for kw in ["github", "repositories", "my repos", "pull request", "open issues", "github issue", "commits in"]
+        ):
+            capability_name = "github"
+            intent = "github"
             is_knowledge = False
         elif active_host_app == "uniguru":
             is_knowledge = True

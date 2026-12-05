@@ -30,6 +30,7 @@ def register_all_capabilities() -> None:
     from app.capabilities.setu_capability import SetuCapability
     from app.capabilities.samruddhi_capability import SamruddhiCapability
     from app.capabilities.samachar_capability import SamacharCapability
+    from app.capabilities.github_capability import GitHubCapability
     from app.capabilities.setu_capability import SetuCapability
 
     for cap_cls in [
@@ -47,6 +48,7 @@ def register_all_capabilities() -> None:
         SetuCapability,
         SamruddhiCapability,
         SamacharCapability,
+        GitHubCapability,
         SetuCapability,
     ]:
         capability_registry.register(cap_cls())
