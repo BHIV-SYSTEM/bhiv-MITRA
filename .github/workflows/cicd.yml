@@ -104,6 +104,13 @@ jobs:
           echo "META_WA_ACCESS_TOKEN=EAAS1VqHHbOYBTKvcHZAdBLw7aPjTUrKc99TfYhfKF8NzJMgL1Kytchv1Atg3yO51sDvtZBGaes09sE0VZA7HUMRncbUwZA67k2wpjdefIwlbtPkRA2EucoGLFuzPBvrF2JabKglhgWgrBa5tLgySEwZCBpsds3bZA1iSSttqSO9rhkcqrHQWMiESAzK2XYGV1NEImXPcRu4ZC6hkkuTZAVu0qnkDTe2KslGwUzLf" >> backend/.env
           echo "META_WA_PHONE_NUMBER_ID=1506477075879006" >> backend/.env
           echo "META_WA_WABA_ID=1463033045973436" >> backend/.env
+          if [ -n "${{ secrets.GITHUB_CLIENT_ID }}" ]; then
+            echo "GITHUB_CLIENT_ID=${{ secrets.GITHUB_CLIENT_ID }}" >> backend/.env
+          fi
+          if [ -n "${{ secrets.GITHUB_CLIENT_SECRET }}" ]; then
+            echo "GITHUB_CLIENT_SECRET=${{ secrets.GITHUB_CLIENT_SECRET }}" >> backend/.env
+          fi
+          echo "GITHUB_REDIRECT_URI=https://mitra.blackholeinfiverse.com/api/auth/github/callback" >> backend/.env
 
       - name: Tar deployment files
         run: |
