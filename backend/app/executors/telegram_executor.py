@@ -191,3 +191,149 @@ class TelegramExecutor:
             }
         except Exception as e:
             return {"status": "error", "error": str(e)}
+
+    def send_user_message(self, user_id: str, recipient: str, message: str, trace_id: str = "auto") -> Dict[str, Any]:
+        """
+        Send a Telegram message directly from the user's connected MTProto session
+        stored encrypted in ConnectedAccountService. Falls back to Bot API if no
+        personal MTProto session is connected.
+        """
+        import asyncio
+        from app.services.connected_account_service import connected_account_service
+
+        conn = connected_account_service.get_user_connection(user_id, "telegram", include_decrypted_tokens=True)
+        session_string = conn.get("access_token") if conn and conn.get("status") in ("connected", "active") else None
+
+        if session_string:
+            api_id_raw = (os.getenv("TELEGRAM_API_ID") or "").strip()
+            api_hash = (os.getenv("TELEGRAM_API_HASH") or "").strip()
+            if not api_id_raw or not api_hash:
+                return {
+                    "status": "error",
+                    "error_code": "TELEGRAM_CONFIG_MISSING",
+                    "error": "Server TELEGRAM_API_ID / TELEGRAM_API_HASH not configured.",
+                    "platform": "telegram",
+                    "trace_id": trace_id,
+                    "timestamp": datetime.utcnow().isoformat(),
+                }
+            try:
+                api_id = int(api_id_raw)
+            except ValueError:
+                return {
+                    "status": "error",
+                    "error_code": "TELEGRAM_CONFIG_INVALID",
+                    "error": "Invalid TELEGRAM_API_ID.",
+                    "platform": "telegram",
+                    "trace_id": trace_id,
+                    "timestamp": datetime.utcnow().isoformat(),
+                }
+
+            async def _send_mtproto():
+                from telethon import TelegramClient
+                from telethon.sessions import StringSession
+
+                client = TelegramClient(StringSession(session_string), api_id, api_hash)
+                await client.connect()
+                try:
+                    if not await client.is_user_authorized():
+                        return {
+                            "status": "error",
+                            "error_code": "TELEGRAM_SESSION_EXPIRED",
+                            "error": "Telegram session expired. Please reconnect Telegram in Service Connections.",
+                            "platform": "telegram",
+                            "trace_id": trace_id,
+                            "timestamp": datetime.utcnow().isoformat(),
+                        }
+                    target = str(recipient or "").strip()
+                    sent = await client.send_message(target, message)
+                    return {
+                        "status": "success",
+                        "message_id": str(getattr(sent, "id", "")),
+                        "to": target,
+                        "recipient": target,
+                        "message": message,
+                        "method": "telegram_mtproto",
+                        "sender_account": conn.get("email") or "Telegram User",
+                        "platform": "telegram",
+                        "trace_id": trace_id,
+                        "timestamp": datetime.utcnow().isoformat(),
+                    }
+                finally:
+                    await client.disconnect()
+
+            try:
+                try:
+                    loop = asyncio.get_running_loop()
+                except RuntimeError:
+                    loop = None
+
+                if loop and loop.is_running():
+                    import concurrent.futures
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                        return pool.submit(lambda: asyncio.run(_send_mtproto())).result(timeout=25)
+                else:
+                    return asyncio.run(_send_mtproto())
+            except ImportError:
+                return {
+                    "status": "error",
+                    "error_code": "TELETHON_NOT_INSTALLED",
+                    "error": "Telethon library is not installed on the server.",
+                    "platform": "telegram",
+                    "trace_id": trace_id,
+                    "timestamp": datetime.utcnow().isoformat(),
+                }
+            except Exception as exc:
+                logger.error("[%s] Telegram MTProto send failed for user=%s: %s", trace_id, user_id, exc)
+                return {
+                    "status": "error",
+                    "error_code": "TELEGRAM_SEND_FAILED",
+                    "error": str(exc),
+                    "platform": "telegram",
+                    "trace_id": trace_id,
+                    "timestamp": datetime.utcnow().isoformat(),
+                }
+
+        # Fallback: Bot API if configured
+        if self.bot_token:
+            chat_id = self.resolve_public_chat_id(recipient, trace_id) or recipient
+            url = f"{self.base_url}/sendMessage"
+            try:
+                res = requests.post(url, json={"chat_id": chat_id, "text": message}, timeout=15)
+                if res.status_code == 200:
+                    body = res.json()
+                    return {
+                        "status": "success",
+                        "message_id": str(body.get("result", {}).get("message_id", "")),
+                        "to": recipient,
+                        "recipient": recipient,
+                        "message": message,
+                        "method": "telegram_bot_api",
+                        "platform": "telegram",
+                        "trace_id": trace_id,
+                        "timestamp": datetime.utcnow().isoformat(),
+                    }
+                return {
+                    "status": "error",
+                    "error_code": "TELEGRAM_BOT_FAILED",
+                    "error": f"Telegram Bot API error ({res.status_code}): {res.text}",
+                    "platform": "telegram",
+                    "trace_id": trace_id,
+                    "timestamp": datetime.utcnow().isoformat(),
+                }
+            except Exception as exc:
+                return {
+                    "status": "error",
+                    "error": str(exc),
+                    "platform": "telegram",
+                    "trace_id": trace_id,
+                    "timestamp": datetime.utcnow().isoformat(),
+                }
+
+        return {
+            "status": "error",
+            "error_code": "TELEGRAM_NOT_CONNECTED",
+            "error": "Telegram is not connected. Please connect your Telegram account via Phone + OTP in Service Connections.",
+            "platform": "telegram",
+            "trace_id": trace_id,
+            "timestamp": datetime.utcnow().isoformat(),
+        }

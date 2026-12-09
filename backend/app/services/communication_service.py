@@ -167,6 +167,18 @@ class CommunicationService:
 
             return matched_phone, None
 
+        elif channel == CommunicationChannel.TELEGRAM:
+            tg_conn = connected_account_service.get_user_connection(user_id=user_id, provider="telegram")
+            if tg_conn and tg_conn.get("status") in ("connected", "active"):
+                return tg_conn.get("email") or tg_conn.get("provider_account_id"), None
+            return None, None
+
+        elif channel == CommunicationChannel.INSTAGRAM:
+            ig_conn = connected_account_service.get_user_connection(user_id=user_id, provider="instagram")
+            if ig_conn and ig_conn.get("status") in ("connected", "active"):
+                return ig_conn.get("email") or ig_conn.get("provider_account_id"), None
+            return None, None
+
         return None, None
 
     def execute_action(
@@ -591,6 +603,112 @@ class CommunicationService:
                     trace_id=trace_id,
                     timestamp=now_iso,
                 )
+
+        elif action.channel == CommunicationChannel.TELEGRAM:
+            if not action.recipient:
+                return CommunicationResult(
+                    status="failed",
+                    delivery_state="failed",
+                    channel=action.channel,
+                    error_code="INVALID_RECIPIENT",
+                    error="Recipient Telegram username or phone number is required.",
+                    message="Missing recipient.",
+                    action=action.to_dict(),
+                    trace_id=trace_id,
+                    timestamp=now_iso,
+                )
+            from app.executors.telegram_executor import TelegramExecutor
+            tg_exec = TelegramExecutor()
+            exec_res = tg_exec.send_user_message(
+                user_id=user_id,
+                recipient=action.recipient,
+                message=action.content or "",
+                trace_id=trace_id,
+            )
+            if exec_res.get("status") == "success":
+                return CommunicationResult(
+                    status="sent",
+                    delivery_state="sent",
+                    channel=action.channel,
+                    provider=exec_res.get("method") or "telegram_mtproto",
+                    sender_account=exec_res.get("sender_account") or sender_account,
+                    recipient=action.recipient,
+                    provider_message_id=exec_res.get("message_id"),
+                    message=f"Telegram message sent to {action.recipient}.",
+                    action=action.to_dict(),
+                    idempotency_key=action.idempotency_key,
+                    trace_id=trace_id,
+                    timestamp=now_iso,
+                )
+            err_msg = exec_res.get("error", "Telegram dispatch failed.")
+            return CommunicationResult(
+                status="failed",
+                delivery_state="failed",
+                channel=action.channel,
+                provider="telegram",
+                sender_account=sender_account,
+                recipient=action.recipient,
+                error_code=exec_res.get("error_code") or "TELEGRAM_SEND_FAILED",
+                error=err_msg,
+                message=f"Telegram failed: {err_msg}",
+                action=action.to_dict(),
+                idempotency_key=action.idempotency_key,
+                trace_id=trace_id,
+                timestamp=now_iso,
+            )
+
+        elif action.channel == CommunicationChannel.INSTAGRAM:
+            if not action.recipient:
+                return CommunicationResult(
+                    status="failed",
+                    delivery_state="failed",
+                    channel=action.channel,
+                    error_code="INVALID_RECIPIENT",
+                    error="Recipient Instagram user ID is required.",
+                    message="Missing recipient.",
+                    action=action.to_dict(),
+                    trace_id=trace_id,
+                    timestamp=now_iso,
+                )
+            from app.executors.instagram_executor import InstagramExecutor
+            ig_exec = InstagramExecutor()
+            exec_res = ig_exec.send_message(
+                recipient_id=action.recipient,
+                message=action.content or "",
+                trace_id=trace_id,
+                user_id=user_id,
+            )
+            if exec_res.get("status") == "success":
+                return CommunicationResult(
+                    status="sent",
+                    delivery_state="sent",
+                    channel=action.channel,
+                    provider="instagram_graph_api",
+                    sender_account=sender_account,
+                    recipient=action.recipient,
+                    provider_message_id=exec_res.get("message_id"),
+                    message=f"Instagram DM sent to {action.recipient}.",
+                    action=action.to_dict(),
+                    idempotency_key=action.idempotency_key,
+                    trace_id=trace_id,
+                    timestamp=now_iso,
+                )
+            err_msg = exec_res.get("error", "Instagram DM failed.")
+            return CommunicationResult(
+                status="failed",
+                delivery_state="failed",
+                channel=action.channel,
+                provider="instagram",
+                sender_account=sender_account,
+                recipient=action.recipient,
+                error_code=exec_res.get("error_code") or "INSTAGRAM_SEND_FAILED",
+                error=err_msg,
+                message=f"Instagram failed: {err_msg}",
+                action=action.to_dict(),
+                idempotency_key=action.idempotency_key,
+                trace_id=trace_id,
+                timestamp=now_iso,
+            )
 
         return CommunicationResult(
             status="failed",

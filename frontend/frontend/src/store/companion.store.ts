@@ -13,6 +13,7 @@ import {
 // ── Types ────────────────────────────────────────────────
 export type CompanionStatus = 'active' | 'thinking' | 'away' | 'error';
 export type MessageRole = 'user' | 'assistant';
+export type AIProviderOption = 'auto' | 'openai' | 'anthropic' | 'gemini';
 export type SidebarState = 'expanded' | 'collapsed';
 export type PanelState = 'open' | 'closed';
 
@@ -92,8 +93,10 @@ interface CompanionStore {
   apiKey:    string;
   apiBase:   string;
 
-  // Companion status & Avatar & Chatbot
+  // Companion status & Avatar & Chatbot & AI Model
   status:    CompanionStatus;
+  aiProvider: AIProviderOption;
+  setAiProvider: (provider: AIProviderOption) => void;
   sessionId: string | null;
   companionAvatar: string;
   companionName: string;
@@ -254,7 +257,14 @@ export const useCompanionStore = create<CompanionStore>()(
         toggleHistory: () => set(s => ({ historyOpen: !s.historyOpen })),
         setMessages: (messages) => set({ messages }),
 
-        // ── Status & Companion Avatar & Chatbot ──────────────────
+        // ── Status & Companion Avatar & Chatbot & AI Model ──────
+        aiProvider: (typeof localStorage !== 'undefined' && (localStorage.getItem('mitra_ai_provider') as AIProviderOption)) || 'auto',
+        setAiProvider: (aiProvider) => {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('mitra_ai_provider', aiProvider);
+          }
+          set({ aiProvider });
+        },
         setStatus:    (status)    => set({ status }),
         setSessionId: (sessionId) => set({ sessionId }),
         setChatbotOpen: (chatbotOpen) => set({ chatbotOpen }),

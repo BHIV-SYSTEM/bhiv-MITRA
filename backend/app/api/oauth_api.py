@@ -316,9 +316,13 @@ async def oauth_callback(
             identity = provider_inst.get_user_identity(access_token=access_token or "", id_token=tokens.get("id_token"))
         except Exception as exc:
             logger.error(f"Failed fetching user identity from {provider_name}: {exc.__class__.__name__}: {exc}")
+            err_detail = str(exc) if provider_name == "instagram" else "Failed to verify identity with provider."
             if is_browser:
-                return RedirectResponse(url=f"{frontend_url}/?error=identity_failed", status_code=302)
-            raise HTTPException(status_code=400, detail="Failed to verify identity with provider.")
+                return RedirectResponse(
+                    url=f"{frontend_url}/settings?status=error&provider={provider_name}&message={quote_plus(err_detail)}",
+                    status_code=302,
+                )
+            raise HTTPException(status_code=400, detail=err_detail)
 
         provider_subject = identity["provider_subject"]
         email = identity["email"]
@@ -345,15 +349,23 @@ async def oauth_callback(
                 raise HTTPException(status_code=400, detail="Invalid connection transaction state.")
 
             # Persist connected account with encrypted tokens
+            extra_metadata = {}
+            for k in ("username", "ig_user_id", "page_id", "name"):
+                if identity.get(k):
+                    extra_metadata[k] = identity[k]
+
+            effective_access_token = identity.get("page_access_token") or access_token or ""
+
             connected_account_service.create_connection(
                 user_id=user_id,
                 provider=provider_name,
                 email=email,
-                access_token=access_token or "",
+                access_token=effective_access_token,
                 refresh_token=refresh_token,
                 provider_account_id=provider_subject,
                 scopes=granted_scopes,
-                expires_at=expires_at
+                expires_at=expires_at,
+                extra_data=extra_metadata or None,
             )
 
             logger.info(

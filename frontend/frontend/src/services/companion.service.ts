@@ -130,12 +130,19 @@ export const CompanionService = {
   ): Promise<ChatResponse> {
     const url = `${getApiBase()}/api/companion/chat`;
     const headers = getAuthHeaders();
+    const aiProvider = useCompanionStore.getState().aiProvider;
 
     try {
       const resp = await fetch(url, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ user_id: userId, message, platform, session_id: sessionId }),
+        body: JSON.stringify({
+          user_id: userId,
+          message,
+          platform,
+          session_id: sessionId,
+          ...(aiProvider && aiProvider !== 'auto' ? { model: aiProvider } : {}),
+        }),
         signal,
       });
 
@@ -171,12 +178,19 @@ export const CompanionService = {
   ): Promise<string> {
     const url = `${getApiBase()}/api/companion/chat/stream`;
     const headers = getAuthHeaders();
+    const aiProvider = useCompanionStore.getState().aiProvider;
 
     try {
       const resp = await fetch(url, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ user_id: userId, message, platform, session_id: sessionId }),
+        body: JSON.stringify({
+          user_id: userId,
+          message,
+          platform,
+          session_id: sessionId,
+          ...(aiProvider && aiProvider !== 'auto' ? { model: aiProvider } : {}),
+        }),
         signal,
       });
 

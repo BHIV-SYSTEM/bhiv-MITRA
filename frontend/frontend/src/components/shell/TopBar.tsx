@@ -7,7 +7,7 @@ import {
   Mic, Clock, Network, Brain, ChevronDown, MessageSquare, Send
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { useCompanionStore, resolveDisplayName } from '../../store/companion.store';
+import { useCompanionStore, resolveDisplayName, AIProviderOption } from '../../store/companion.store';
 import CompanionDot from '../primitives/CompanionDot';
 import NotificationDropdown from './NotificationDropdown';
 import CompanionSwitcher from './CompanionSwitcher';
@@ -18,7 +18,7 @@ const statusLabel = { active: 'Active', thinking: 'Thinking…', away: 'Away', e
 
 const TopBar: React.FC<Props> = ({ onSearch }) => {
   const {
-    status, userName, userEmail, isAuthenticated, isGuest, authStatus, notifications,
+    status, aiProvider, setAiProvider, userName, userEmail, isAuthenticated, isGuest, authStatus, notifications,
     toggleContextPanel, contextPanel,
     isMobile, toggleMobileMenu,
     sidebar,
@@ -27,6 +27,15 @@ const TopBar: React.FC<Props> = ({ onSearch }) => {
   const unread = notifications.filter(n => !n.read).length;
   const [notifOpen, setNotifOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+
+  const AI_MODELS: { id: AIProviderOption; label: string; short: string }[] = [
+    { id: 'auto', label: 'MITRA Auto (Default)', short: 'Auto' },
+    { id: 'openai', label: 'ChatGPT (OpenAI)', short: 'ChatGPT' },
+    { id: 'anthropic', label: 'Claude (Anthropic)', short: 'Claude' },
+    { id: 'gemini', label: 'Gemini (Google)', short: 'Gemini' },
+  ];
+  const activeModelObj = AI_MODELS.find(m => m.id === aiProvider) || AI_MODELS[0];
 
   const displayName = resolveDisplayName({ name: userName, email: userEmail }, isGuest);
 
@@ -91,8 +100,64 @@ const TopBar: React.FC<Props> = ({ onSearch }) => {
         {/* ── ZONE 2 (CENTER): Intentionally Empty Flexible Spacer ── */}
         <div className="flex-1 min-w-0" aria-hidden="true" />
 
-        {/* ── ZONE 3 (RIGHT): Search, Tools, Notifications, Profile, Context ── */}
+        {/* ── ZONE 3 (RIGHT): AI Model Switcher, Search, Tools, Notifications, Profile, Context ── */}
         <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+          {/* AI Model / Provider Switcher */}
+          <div className="relative">
+            <button
+              id="topbar-model-switcher"
+              onClick={() => setModelMenuOpen(!modelMenuOpen)}
+              className={cn(
+                "h-9 min-h-[36px] px-2.5 flex items-center gap-1.5 rounded-xl border transition-all text-xs font-medium cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
+                aiProvider !== 'auto'
+                  ? "bg-brand/15 border-brand/40 text-brand-light"
+                  : "bg-surface-overlay hover:bg-surface-hover border-border-subtle text-text-secondary hover:text-text-primary"
+              )}
+              title="Switch Active AI Model"
+              aria-label="Switch Active AI Model"
+            >
+              <Brain size={13} className="text-brand-light" />
+              <span className="hidden md:inline">{activeModelObj.short}</span>
+              <ChevronDown size={11} className={cn("opacity-60 transition-transform", modelMenuOpen && "rotate-180")} />
+            </button>
+            <AnimatePresence>
+              {modelMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setModelMenuOpen(false)} />
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.96 }}
+                    transition={{ duration: 0.14 }}
+                    className="absolute right-0 mt-2 w-52 rounded-2xl bg-surface-elevated border border-border-subtle shadow-2xl p-1.5 z-50"
+                  >
+                    <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                      Active AI Engine
+                    </div>
+                    {AI_MODELS.map((m) => (
+                      <button
+                        key={m.id}
+                        onClick={() => {
+                          setAiProvider(m.id);
+                          setModelMenuOpen(false);
+                        }}
+                        className={cn(
+                          "w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer",
+                          aiProvider === m.id
+                            ? "bg-brand/15 text-brand-light font-semibold"
+                            : "text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+                        )}
+                      >
+                        <span>{m.label}</span>
+                        {aiProvider === m.id && <span className="w-1.5 h-1.5 rounded-full bg-brand-light" />}
+                      </button>
+                    ))}
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
+          </div>
+
           {/* Mitra Companion Switcher (Persona & Avatar Selector at user requested position) */}
           <CompanionSwitcher />
 

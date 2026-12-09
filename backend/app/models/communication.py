@@ -30,6 +30,8 @@ class CommunicationIntent(str, Enum):
 class CommunicationChannel(str, Enum):
     EMAIL = "EMAIL"
     WHATSAPP = "WHATSAPP"
+    TELEGRAM = "TELEGRAM"
+    INSTAGRAM = "INSTAGRAM"
 
 
 CommunicationStatus = Literal[

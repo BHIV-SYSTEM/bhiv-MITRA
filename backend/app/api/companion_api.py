@@ -34,6 +34,7 @@ class CompanionChatRequest(BaseModel):
     platform: str = "web"
     device: str = "browser"
     page_context: Optional[dict] = None
+    model: Optional[str] = None
 
 
 class CreateConversationRequest(BaseModel):
@@ -88,6 +89,7 @@ async def companion_chat(
             device=request.device,
             page_context=request.page_context,
             session_id=target_session_id,
+            model=request.model,
         )
         return JSONResponse(status_code=200, content=response.to_dict())
     except Exception as exc:
@@ -128,6 +130,7 @@ async def companion_chat_stream(
                 device=request.device,
                 page_context=request.page_context,
                 session_id=target_session_id,
+                model=request.model,
             ):
                 if await raw_request.is_disconnected():
                     logger.info("Client disconnected during SSE stream for user_id=%s", auth_user_id)

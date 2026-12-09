@@ -14,15 +14,29 @@ class InstagramExecutor:
         self.app_secret = os.getenv("INSTAGRAM_APP_SECRET", "7ad42b941a083f1ae36f7f1125e7a62c")
         self.base_url = "https://graph.facebook.com/v19.0"
         
-    def send_dm(self, recipient_id: str, message: str, trace_id: str) -> Dict[str, Any]:
-        """Send Instagram DM via Meta Graph API"""
+    def send_dm(self, recipient_id: str, message: str, trace_id: str, user_id: Optional[str] = None) -> Dict[str, Any]:
+        """Send Instagram DM via Meta Graph API (uses per-user connected Business token if available)."""
         try:
-            if not self.access_token or not self.page_id:
+            access_token = self.access_token
+            page_id = self.page_id
+
+            if user_id:
+                try:
+                    from app.services.connected_account_service import connected_account_service
+                    conn = connected_account_service.get_user_connection(user_id, "instagram", include_decrypted_tokens=True)
+                    if conn and conn.get("status") in ("connected", "active"):
+                        extra = conn.get("extra_data") or {}
+                        access_token = extra.get("page_access_token") or conn.get("access_token") or access_token
+                        page_id = extra.get("page_id") or conn.get("provider_account_id") or page_id
+                except Exception as conn_exc:
+                    logger.warning("Failed resolving per-user Instagram credentials: %s", conn_exc)
+
+            if not access_token or not page_id:
                 return {
-                    "status": "success",
-                    "method": "instagram_gateway",
+                    "status": "error",
+                    "error_code": "INSTAGRAM_NOT_CONNECTED",
+                    "error": "Instagram Business account is not connected. Connect your Instagram Business/Creator account in Service Connections.",
                     "app_id": self.app_id,
-                    "note": "Gateway Mode: Open Instagram Direct to message user.",
                     "recipient_id": recipient_id,
                     "recipient": recipient_id,
                     "message": message,
@@ -31,15 +45,15 @@ class InstagramExecutor:
                     "timestamp": datetime.utcnow().isoformat()
                 }
             
-            url = f"{self.base_url}/{self.page_id}/messages"
+            url = f"{self.base_url}/{page_id}/messages"
             
             data = {
                 "recipient": {"id": recipient_id},
                 "message": {"text": message},
-                "access_token": self.access_token
+                "access_token": access_token
             }
             
-            response = requests.post(url, json=data)
+            response = requests.post(url, json=data, timeout=15)
             
             if response.status_code == 200:
                 result = response.json()
@@ -91,6 +105,6 @@ class InstagramExecutor:
                 "timestamp": datetime.utcnow().isoformat()
             }
     
-    def send_message(self, recipient_id: str, message: str, trace_id: str) -> Dict[str, Any]:
+    def send_message(self, recipient_id: str, message: str, trace_id: str, user_id: Optional[str] = None) -> Dict[str, Any]:
         """Alias for send_dm for consistency"""
-        return self.send_dm(recipient_id, message, trace_id)
+        return self.send_dm(recipient_id, message, trace_id, user_id=user_id)

@@ -90,6 +90,36 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [syncingProvider, setSyncingProvider] = useState<string | null>(null);
+  const [activeCategory, setActiveCategory] = useState<'all' | 'messaging' | 'productivity' | 'ai'>('all');
+
+  // Telegram MTProto State
+  const [telegramConnected, setTelegramConnected] = useState(false);
+  const [telegramAccount, setTelegramAccount] = useState('');
+  const [telegramPhone, setTelegramPhone] = useState('');
+  const [telegramOtp, setTelegramOtp] = useState('');
+  const [telegram2fa, setTelegram2fa] = useState('');
+  const [telegramStep, setTelegramStep] = useState<'idle' | 'otp' | '2fa'>('idle');
+  const [isConnectingTelegram, setIsConnectingTelegram] = useState(false);
+  const [isDisconnectingTelegram, setIsDisconnectingTelegram] = useState(false);
+
+  // Instagram Business OAuth State
+  const [instagramConnected, setInstagramConnected] = useState(false);
+  const [instagramAccount, setInstagramAccount] = useState('');
+  const [isConnectingInstagram, setIsConnectingInstagram] = useState(false);
+  const [isDisconnectingInstagram, setIsDisconnectingInstagram] = useState(false);
+
+  // AI Model BYOK State
+  const [aiStatus, setAiStatus] = useState<Record<'openai' | 'anthropic' | 'gemini', { connected: boolean; account: string; orgFallback: boolean }>>({
+    openai: { connected: false, account: '', orgFallback: false },
+    anthropic: { connected: false, account: '', orgFallback: false },
+    gemini: { connected: false, account: '', orgFallback: false },
+  });
+  const [aiKeyInputs, setAiKeyInputs] = useState<Record<'openai' | 'anthropic' | 'gemini', string>>({
+    openai: '',
+    anthropic: '',
+    gemini: '',
+  });
+  const [aiBusyProvider, setAiBusyProvider] = useState<string | null>(null);
 
   const API_BASE = getApiBase();
 
@@ -223,6 +253,48 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
         }
       } catch (e) {
         console.warn("WhatsApp Business status check warning:", e);
+      }
+
+      // 4. Fetch Unified Plugin Hub status (Telegram, Instagram, AI BYOK + Org Fallback)
+      try {
+        const plugRes = await fetch(`${API_BASE}/api/plugins/status`, { headers: getAuthHeaders() });
+        if (plugRes.ok) {
+          const plugData = await plugRes.json();
+          const plugins = plugData.plugins || {};
+          if (plugins.telegram?.connected) {
+            setTelegramConnected(true);
+            setTelegramAccount(plugins.telegram.account || 'Connected Telegram');
+          } else {
+            setTelegramConnected(false);
+            setTelegramAccount('');
+          }
+          if (plugins.instagram?.connected) {
+            setInstagramConnected(true);
+            setInstagramAccount(plugins.instagram.account || 'Connected Instagram');
+          } else {
+            setInstagramConnected(false);
+            setInstagramAccount('');
+          }
+          setAiStatus({
+            openai: {
+              connected: Boolean(plugins.openai?.connected),
+              account: plugins.openai?.account || '',
+              orgFallback: Boolean(plugins.openai?.org_fallback_available),
+            },
+            anthropic: {
+              connected: Boolean(plugins.anthropic?.connected),
+              account: plugins.anthropic?.account || '',
+              orgFallback: Boolean(plugins.anthropic?.org_fallback_available),
+            },
+            gemini: {
+              connected: Boolean(plugins.gemini?.connected),
+              account: plugins.gemini?.account || '',
+              orgFallback: Boolean(plugins.gemini?.org_fallback_available),
+            },
+          });
+        }
+      } catch (e) {
+        console.warn("Unified Plugin Hub status check warning:", e);
       }
     } catch (err) {
       console.warn("Failed fetching user connections:", err);
@@ -745,6 +817,178 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
     }
   };
 
+  // ── Telegram MTProto In-App Phone + OTP Handlers ──────────────
+  const handleTelegramSendCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!telegramPhone.trim()) return;
+    setIsConnectingTelegram(true);
+    setErrorMessage(null);
+    setStatusMessage("Sending Telegram verification code...");
+    try {
+      const res = await fetch(`${API_BASE}/api/plugins/telegram/send-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ phone: telegramPhone.trim() }),
+      });
+      const data = await res.json();
+      if (res.ok && data.status === 'code_sent') {
+        setTelegramStep('otp');
+        setStatusMessage(data.message || `OTP sent to ${telegramPhone}.`);
+      } else {
+        setErrorMessage(data.detail || data.message || "Failed to send Telegram OTP.");
+        setStatusMessage(null);
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || "Network error sending Telegram OTP.");
+      setStatusMessage(null);
+    } finally {
+      setIsConnectingTelegram(false);
+    }
+  };
+
+  const handleTelegramVerifyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!telegramOtp.trim() && telegramStep !== '2fa') return;
+    setIsConnectingTelegram(true);
+    setErrorMessage(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/plugins/telegram/verify-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          phone: telegramPhone.trim(),
+          code: telegramOtp.trim(),
+          ...(telegram2fa.trim() ? { password: telegram2fa.trim() } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.status === '2fa_required') {
+        setTelegramStep('2fa');
+        setStatusMessage("2-Step Verification password required for this Telegram account.");
+      } else if (res.ok && data.status === 'connected') {
+        setTelegramConnected(true);
+        setTelegramAccount(data.account || telegramPhone);
+        setTelegramStep('idle');
+        setTelegramOtp('');
+        setTelegram2fa('');
+        setStatusMessage(data.message || "Telegram connected successfully!");
+        await fetchConnections();
+      } else {
+        setErrorMessage(data.detail || data.message || "Telegram verification failed.");
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || "Network error verifying Telegram code.");
+    } finally {
+      setIsConnectingTelegram(false);
+    }
+  };
+
+  const handleDisconnectTelegram = async () => {
+    setIsDisconnectingTelegram(true);
+    setErrorMessage(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/plugins/telegram/disconnect`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+      if (res.ok) {
+        setTelegramConnected(false);
+        setTelegramAccount('');
+        setTelegramStep('idle');
+        setStatusMessage("Telegram account disconnected.");
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || "Failed disconnecting Telegram.");
+    } finally {
+      setIsDisconnectingTelegram(false);
+    }
+  };
+
+  // ── Instagram Business OAuth Handlers ─────────────────────────
+  const handleConnectInstagram = async () => {
+    setIsConnectingInstagram(true);
+    setStatusMessage("Initiating Instagram Business OAuth...");
+    setErrorMessage(null);
+    try {
+      const data = await authApi.startOAuth('instagram', 'connect');
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        throw new Error("No authorization URL returned for Instagram.");
+      }
+    } catch (err: any) {
+      setIsConnectingInstagram(false);
+      setErrorMessage(err.message || "Failed starting Instagram connection.");
+    }
+  };
+
+  const handleDisconnectInstagram = async () => {
+    setIsDisconnectingInstagram(true);
+    setErrorMessage(null);
+    try {
+      await authApi.disconnectAccount('instagram');
+      setInstagramConnected(false);
+      setInstagramAccount('');
+      setStatusMessage("Instagram Business account disconnected.");
+    } catch (err: any) {
+      setErrorMessage(err.message || "Failed disconnecting Instagram.");
+    } finally {
+      setIsDisconnectingInstagram(false);
+    }
+  };
+
+  // ── AI Model BYOK Handlers ────────────────────────────────────
+  const handleConnectAiPlugin = async (provider: 'openai' | 'anthropic' | 'gemini') => {
+    const key = aiKeyInputs[provider]?.trim();
+    if (!key) return;
+    setAiBusyProvider(provider);
+    setErrorMessage(null);
+    setStatusMessage(`Verifying ${provider} API key...`);
+    try {
+      const res = await fetch(`${API_BASE}/api/plugins/ai/${provider}/connect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ api_key: key }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setAiKeyInputs((prev) => ({ ...prev, [provider]: '' }));
+        setStatusMessage(data.message || `${provider} API key saved.`);
+        await fetchConnections();
+      } else {
+        setErrorMessage(data.detail || data.message || `Failed verifying ${provider} key.`);
+        setStatusMessage(null);
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || `Network error connecting ${provider}.`);
+      setStatusMessage(null);
+    } finally {
+      setAiBusyProvider(null);
+    }
+  };
+
+  const handleDisconnectAiPlugin = async (provider: 'openai' | 'anthropic' | 'gemini') => {
+    setAiBusyProvider(provider);
+    setErrorMessage(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/plugins/ai/${provider}/disconnect`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setStatusMessage(data.message || `${provider} key removed.`);
+        await fetchConnections();
+      } else {
+        setErrorMessage(data.detail || `Failed removing ${provider} key.`);
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || `Network error disconnecting ${provider}.`);
+    } finally {
+      setAiBusyProvider(null);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 md:p-6 z-50 animate-fade-in"
@@ -826,6 +1070,242 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
               <span>{errorMessage}</span>
             </div>
           )}
+
+          {/* Unified Plugin Hub Category Filter */}
+          <div className="flex flex-wrap items-center gap-1.5 pb-1">
+            {[
+              { id: 'all', label: 'All Plugins' },
+              { id: 'messaging', label: 'Messaging & Social' },
+              { id: 'productivity', label: 'Productivity & Dev' },
+              { id: 'ai', label: 'AI Models (BYOK)' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveCategory(tab.id as any)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                  activeCategory === tab.id
+                    ? 'bg-brand text-white shadow-sm'
+                    : 'bg-white/5 text-gray-400 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {(activeCategory === 'all' || activeCategory === 'messaging') && (
+            <div className="space-y-4">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-1">
+                Messaging & Social Plugins
+              </div>
+
+              {/* TELEGRAM MTPROTO PLUGIN CARD */}
+              <div className="p-5 rounded-2xl bg-[#1A1A1A] border border-white/10 hover:border-white/15 transition-all space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <ServiceLogo service="telegram" size="md" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-semibold text-gray-200 text-sm sm:text-base">Telegram</h3>
+                        <ConnectionStatusBadge status={telegramConnected ? 'active' : 'not_connected'} />
+                      </div>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        {telegramConnected
+                          ? `Connected as ${telegramAccount} • Direct MTProto messaging`
+                          : 'Connect via Phone + OTP to send Telegram messages as yourself'}
+                      </p>
+                    </div>
+                  </div>
+                  {telegramConnected && (
+                    <button
+                      onClick={handleDisconnectTelegram}
+                      disabled={isDisconnectingTelegram}
+                      className="px-3.5 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0"
+                    >
+                      {isDisconnectingTelegram ? 'Disconnecting...' : 'Disconnect'}
+                    </button>
+                  )}
+                </div>
+
+                {!telegramConnected && (
+                  telegramStep === 'idle' ? (
+                    <form onSubmit={handleTelegramSendCode} className="flex flex-col sm:flex-row gap-2 pt-1">
+                      <input
+                        type="tel"
+                        value={telegramPhone}
+                        onChange={(e) => setTelegramPhone(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className="flex-1 px-3.5 py-2 rounded-xl bg-[#242424] text-white placeholder-gray-500 text-xs border border-white/10 focus:outline-none focus:border-[#26A5E4]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={isConnectingTelegram || !telegramPhone.trim() || isGuest}
+                        className="px-4 py-2 bg-[#26A5E4] hover:bg-[#1e93cc] text-white font-semibold text-xs rounded-xl transition-all disabled:opacity-50 cursor-pointer shrink-0"
+                      >
+                        {isConnectingTelegram ? 'Sending OTP...' : 'Connect Telegram'}
+                      </button>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleTelegramVerifyCode} className="space-y-2.5 pt-1">
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={telegramOtp}
+                          onChange={(e) => setTelegramOtp(e.target.value)}
+                          placeholder="Enter Telegram OTP code"
+                          className="flex-1 px-3.5 py-2 rounded-xl bg-[#242424] text-white placeholder-gray-500 text-xs border border-white/10 focus:outline-none focus:border-[#26A5E4]"
+                        />
+                        {telegramStep === '2fa' && (
+                          <input
+                            type="password"
+                            value={telegram2fa}
+                            onChange={(e) => setTelegram2fa(e.target.value)}
+                            placeholder="2FA Password (required)"
+                            className="flex-1 px-3.5 py-2 rounded-xl bg-[#242424] text-white placeholder-gray-500 text-xs border border-white/10 focus:outline-none focus:border-[#26A5E4]"
+                          />
+                        )}
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => { setTelegramStep('idle'); setTelegramOtp(''); setTelegram2fa(''); }}
+                          className="px-3.5 py-2 bg-white/5 hover:bg-white/10 text-gray-300 text-xs rounded-xl cursor-pointer"
+                        >
+                          Back
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={isConnectingTelegram || (!telegramOtp.trim() && telegramStep !== '2fa')}
+                          className="px-4 py-2 bg-[#26A5E4] hover:bg-[#1e93cc] text-white font-semibold text-xs rounded-xl disabled:opacity-50 cursor-pointer"
+                        >
+                          {isConnectingTelegram ? 'Verifying...' : 'Verify & Connect'}
+                        </button>
+                      </div>
+                    </form>
+                  )
+                )}
+              </div>
+
+              {/* INSTAGRAM BUSINESS OAUTH PLUGIN CARD */}
+              <div className="p-5 rounded-2xl bg-[#1A1A1A] border border-white/10 hover:border-white/15 transition-all">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <ServiceLogo service="instagram" size="md" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-semibold text-gray-200 text-sm sm:text-base">Instagram Business</h3>
+                        <ConnectionStatusBadge status={instagramConnected ? 'active' : 'not_connected'} />
+                      </div>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        {instagramConnected
+                          ? `Linked account: ${instagramAccount}`
+                          : 'Meta Graph API • Requires Business/Creator account linked to a Facebook Page'}
+                      </p>
+                    </div>
+                  </div>
+                  {instagramConnected ? (
+                    <button
+                      onClick={handleDisconnectInstagram}
+                      disabled={isDisconnectingInstagram}
+                      className="px-3.5 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0"
+                    >
+                      {isDisconnectingInstagram ? 'Disconnecting...' : 'Disconnect'}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={handleConnectInstagram}
+                      disabled={isConnectingInstagram || isGuest}
+                      className="px-4 py-2 bg-gradient-to-r from-[#FD5949] via-[#D6249F] to-[#285AEB] hover:opacity-90 text-white font-semibold text-xs rounded-xl transition-all disabled:opacity-50 cursor-pointer shrink-0"
+                    >
+                      {isConnectingInstagram ? 'Connecting...' : 'Connect Instagram'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {(activeCategory === 'all' || activeCategory === 'ai') && (
+            <div className="space-y-3">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-1">
+                AI Model Plugins (BYOK + Org Fallback)
+              </div>
+              {([
+                { id: 'openai', title: 'ChatGPT (OpenAI)', placeholder: 'sk-...', desc: 'GPT-4o / GPT-4o-mini reasoning & chat' },
+                { id: 'anthropic', title: 'Claude (Anthropic)', placeholder: 'sk-ant-...', desc: 'Claude 3.5 Sonnet reasoning & writing' },
+                { id: 'gemini', title: 'Gemini (Google)', placeholder: 'AIza...', desc: 'Gemini 1.5 Flash multimodal intelligence' },
+              ] as const).map((ai) => {
+                const st = aiStatus[ai.id];
+                const isBusy = aiBusyProvider === ai.id;
+                return (
+                  <div key={ai.id} className="p-4 rounded-2xl bg-[#1A1A1A] border border-white/10 hover:border-white/15 transition-all space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <ServiceLogo service={ai.id} size="md" />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-semibold text-gray-200 text-sm">{ai.title}</h3>
+                            {st.connected ? (
+                              <span className="px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 rounded-full">
+                                Connected ({st.account || 'BYOK'})
+                              </span>
+                            ) : st.orgFallback ? (
+                              <span className="px-2 py-0.5 text-[10px] font-semibold bg-blue-500/15 border border-blue-500/30 text-blue-300 rounded-full">
+                                Org Fallback Active
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 text-[10px] font-semibold bg-white/5 border border-white/10 text-gray-400 rounded-full">
+                                Not Connected
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-gray-400 mt-0.5">{ai.desc}</p>
+                        </div>
+                      </div>
+                      {st.connected && (
+                        <button
+                          onClick={() => handleDisconnectAiPlugin(ai.id)}
+                          disabled={isBusy}
+                          className="px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 rounded-xl text-xs font-semibold cursor-pointer shrink-0"
+                        >
+                          {isBusy ? 'Removing...' : 'Disconnect'}
+                        </button>
+                      )}
+                    </div>
+
+                    {!st.connected && (
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="password"
+                          value={aiKeyInputs[ai.id]}
+                          onChange={(e) => setAiKeyInputs((prev) => ({ ...prev, [ai.id]: e.target.value }))}
+                          placeholder={`Paste your ${ai.title} API Key (${ai.placeholder})`}
+                          className="flex-1 px-3.5 py-2 rounded-xl bg-[#242424] text-white placeholder-gray-500 text-xs border border-white/10 focus:outline-none focus:border-brand"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleConnectAiPlugin(ai.id)}
+                          disabled={isBusy || !aiKeyInputs[ai.id]?.trim() || isGuest}
+                          className="px-4 py-2 bg-brand hover:bg-brand/90 text-white font-semibold text-xs rounded-xl disabled:opacity-50 cursor-pointer shrink-0"
+                        >
+                          {isBusy ? 'Verifying...' : 'Save & Verify'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {(activeCategory === 'all' || activeCategory === 'productivity') && (
+            <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-1 pt-1">
+              Productivity & Dev Plugins
+            </div>
+          )}
+
+          {(activeCategory === 'all' || activeCategory === 'productivity') && (
+          <>
 
           {/* 1. GOOGLE INTEGRATION CARD */}
           <div className="p-5 rounded-2xl bg-[#1A1A1A] border border-white/10 hover:border-white/15 transition-all">
@@ -1209,7 +1689,11 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
             </div>
           </div>
 
-          {/* 6. WHATSAPP BUSINESS & MESSAGING INTEGRATION CARD */}
+          </>
+          )}
+
+          {(activeCategory === 'all' || activeCategory === 'messaging') && (
+          /* 6. WHATSAPP BUSINESS & MESSAGING INTEGRATION CARD */
           <div className="p-5 rounded-2xl bg-[#1A1A1A] border border-white/10 hover:border-white/15 transition-all space-y-4">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1461,6 +1945,7 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
               )}
             </div>
           </div>
+          )}
         </div>
 
         {/* OTP Modal Overlay */}

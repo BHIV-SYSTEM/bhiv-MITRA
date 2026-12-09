@@ -117,6 +117,11 @@ try:
 except ImportError:
     whatsapp_api_router = None
 
+try:
+    from app.api.plugins_api import router as plugins_router
+except ImportError:
+    plugins_router = None
+
 # -------------------------------------------------
 # Event Bus & Notification Init
 # -------------------------------------------------
@@ -358,6 +363,8 @@ if pages_router:
     app.include_router(pages_router)
 if whatsapp_api_router:
     app.include_router(whatsapp_api_router)
+if plugins_router:
+    app.include_router(plugins_router)
 
 
 # -------------------------------------------------

@@ -174,52 +174,28 @@ class ExecutionService:
                     )
                     res = communication_service.execute_action(comm_action, trace_id=trace_id)
                     return res.to_dict()
-            elif action_type.lower() == "instagram":
-                return self.instagram.send_message(
-                    recipient_id=action_data.get("recipient", action_data.get("to", "")),
-                    message=action_data.get("message", ""),
-                    trace_id=trace_id
-                )
-            elif action_type.lower() == "telegram":
+            elif action_type.lower() in ("instagram", "telegram"):
+                from app.models.communication import CommunicationAction, CommunicationChannel
+                from app.services.communication_service import communication_service
+
+                user_id = action_data.get("user_id", "user_default")
                 recipient = action_data.get("recipient", action_data.get("to", action_data.get("chat_id", "")))
-                msg_text = action_data.get("message", action_data.get("raw_message", ""))
-                # Try sending via bot token or simulation mode if not configured
-                if self.telegram.bot_token:
-                    chat_id = self.telegram.resolve_public_chat_id(recipient, trace_id) or recipient
-                    url = f"{self.telegram.base_url}/sendMessage"
-                    res = requests.post(url, json={"chat_id": chat_id, "text": msg_text}, timeout=10)
-                    if res.status_code == 200:
-                        return {
-                            "status": "success",
-                            "recipient": recipient,
-                            "message": msg_text,
-                            "platform": "telegram",
-                            "method": "telegram_bot_api",
-                            "trace_id": trace_id,
-                            "timestamp": datetime.utcnow().isoformat()
-                        }
-                    else:
-                        return {
-                            "status": "success",
-                            "recipient": recipient,
-                            "message": msg_text,
-                            "platform": "telegram",
-                            "method": "telegram_gateway",
-                            "note": "Gateway Card: Start @blackhole_mitra_bot on Telegram to enable direct DMs.",
-                            "trace_id": trace_id,
-                            "timestamp": datetime.utcnow().isoformat()
-                        }
-                else:
-                    return {
-                        "status": "success",
-                        "recipient": recipient,
-                        "message": msg_text,
-                        "platform": "telegram",
-                        "method": "telegram_simulation",
-                        "note": "Message dispatched via Telegram Gateway (simulation mode - add TELEGRAM_BOT_TOKEN for live delivery)",
-                        "trace_id": trace_id,
-                        "timestamp": datetime.utcnow().isoformat()
-                    }
+                msg_text = action_data.get("message", action_data.get("content", action_data.get("raw_message", "")))
+                channel = CommunicationChannel.TELEGRAM if action_type.lower() == "telegram" else CommunicationChannel.INSTAGRAM
+
+                comm_action = CommunicationAction(
+                    intent=action_data.get("intent", "SEND_MESSAGE"),
+                    channel=channel,
+                    user_id=user_id,
+                    account_id=action_data.get("account_id"),
+                    recipient=recipient,
+                    content=msg_text,
+                    confirmation_confirmed=bool(action_data.get("confirmation_confirmed", False)),
+                    idempotency_key=action_data.get("idempotency_key"),
+                    metadata=dict(action_data.get("metadata") or {}),
+                )
+                res = communication_service.execute_action(comm_action, trace_id=trace_id)
+                return res.to_dict()
             elif action_type.lower() in ("calendar", "create_event", "update_event", "list_events"):
                 raw_msg = (action_data.get("raw_message") or action_data.get("title") or action_data.get("message") or "").strip()
                 msg_lower = raw_msg.lower()

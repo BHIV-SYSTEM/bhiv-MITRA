@@ -15,6 +15,10 @@ try:
 except ImportError:
     AsyncOpenAI = None
 try:
+    from anthropic import AsyncAnthropic
+except ImportError:
+    AsyncAnthropic = None
+try:
     from groq import AsyncGroq
 except ImportError:
     AsyncGroq = None
@@ -39,14 +43,18 @@ CACHE_TTL_SECONDS = 3600  # 1 hour
 class LLMBridge:
     def __init__(self):
         openai_key = os.getenv("OPENAI_API_KEY")
+        anthropic_key = os.getenv("ANTHROPIC_API_KEY")
         groq_key = os.getenv("GROQ_API_KEY")
         self.groq_model = (
             os.getenv("GROQ_MODEL", "llama-3.1-8b-instant").strip()
             or "llama-3.1-8b-instant"
         )
+        self.openai_model = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
+        self.anthropic_model = os.getenv("ANTHROPIC_MODEL", "claude-3-5-sonnet-latest").strip() or "claude-3-5-sonnet-latest"
         self.openai_client = AsyncOpenAI(api_key=openai_key) if AsyncOpenAI and openai_key else None
+        self.anthropic_client = AsyncAnthropic(api_key=anthropic_key) if AsyncAnthropic and anthropic_key else None
         self.groq_client = AsyncGroq(api_key=groq_key) if AsyncGroq and groq_key else None
-        self.google_key = os.getenv("GOOGLE_API_KEY")
+        self.google_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
         mistral_key = os.getenv("MISTRAL_API_KEY")
         self.mistral_client = (
             MistralClient(api_key=mistral_key) if MistralClient and mistral_key else None
@@ -90,12 +98,25 @@ class LLMBridge:
         if len(self._cache) > MAX_CACHE_SIZE:
             self._cache.popitem(last=False)  # Evict oldest entry
 
+    def _resolve_user_api_key(self, user_id: Optional[str], provider: str) -> Optional[str]:
+        """Return user's decrypted BYOK API key from ConnectedAccountService if connected."""
+        if not user_id:
+            return None
+        try:
+            from app.services.connected_account_service import connected_account_service
+            conn = connected_account_service.get_user_connection(user_id, provider, include_decrypted_tokens=True)
+            if conn and conn.get("status") in ("connected", "active") and conn.get("access_token"):
+                return str(conn["access_token"]).strip()
+        except Exception as exc:
+            logger.warning("Failed resolving BYOK key for user=%s provider=%s: %s", user_id, provider, exc)
+        return None
+
     # ── backward-compatible single-prompt call ────────────────────
-    async def call_llm(self, model: str, prompt: str) -> str:
+    async def call_llm(self, model: str, prompt: str, user_id: Optional[str] = None) -> str:
         if not prompt or not isinstance(prompt, str):
             raise ValueError("Prompt must be a non-empty string")
         return await self.call_llm_with_messages(
-            model, [{"role": "user", "content": prompt.strip()}]
+            model, [{"role": "user", "content": prompt.strip()}], user_id=user_id
         )
 
     def _sanitize_llm_output(self, text: str) -> str:
@@ -170,6 +191,7 @@ class LLMBridge:
         temperature: float = 0.7,
         max_tokens: int = 800,
         use_cache: bool = False,
+        user_id: Optional[str] = None,
     ) -> str:
         if not messages:
             raise ValueError("messages must be a non-empty list")
@@ -184,7 +206,7 @@ class LLMBridge:
             if cached:
                 return cached
 
-        output = await self._dispatch(model, messages, temperature, max_tokens)
+        output = await self._dispatch(model, messages, temperature, max_tokens, user_id=user_id)
         output = self._sanitize_llm_output(output) if hasattr(self, "_sanitize_llm_output") else output
         if output and use_cache and cache_key:
             self._cache_set(cache_key, output)
@@ -196,6 +218,7 @@ class LLMBridge:
         messages: list,
         temperature: float = 0.7,
         max_tokens: int = 800,
+        user_id: Optional[str] = None,
     ):
         """
         High-Speed Server-Sent Events (SSE) token generator.
@@ -229,37 +252,63 @@ class LLMBridge:
                         full_response_parts.append(content)
                         yield content
                 return
-            elif model in ("chatgpt", "openai", "gpt") and self.openai_client:
-                stream = await self.openai_client.chat.completions.create(
-                    model=self.openai_model,
-                    messages=messages,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    stream=True,
-                )
-                async for chunk in stream:
-                    content = chunk.choices[0].delta.content or ""
-                    if content:
-                        full_response_parts.append(content)
-                        yield content
-                return
+            elif model in ("chatgpt", "openai", "gpt"):
+                user_openai_key = self._resolve_user_api_key(user_id, "openai")
+                oai_client = AsyncOpenAI(api_key=user_openai_key) if (AsyncOpenAI and user_openai_key) else self.openai_client
+                if oai_client:
+                    stream = await oai_client.chat.completions.create(
+                        model=self.openai_model,
+                        messages=messages,
+                        temperature=temperature,
+                        max_tokens=max_tokens,
+                        stream=True,
+                    )
+                    async for chunk in stream:
+                        content = chunk.choices[0].delta.content or ""
+                        if content:
+                            full_response_parts.append(content)
+                            yield content
+                    return
+            elif model in ("claude", "anthropic"):
+                user_claude_key = self._resolve_user_api_key(user_id, "anthropic")
+                ant_client = AsyncAnthropic(api_key=user_claude_key) if (AsyncAnthropic and user_claude_key) else self.anthropic_client
+                if ant_client:
+                    system_parts = [m["content"] for m in messages if m.get("role") == "system"]
+                    non_sys = [{"role": m["role"], "content": m["content"]} for m in messages if m.get("role") != "system"]
+                    async with ant_client.messages.stream(
+                        model=self.anthropic_model,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        system="\n\n".join(system_parts) if system_parts else "",
+                        messages=non_sys or [{"role": "user", "content": "Hello"}],
+                    ) as stream:
+                        async for text in stream.text_stream:
+                            if text:
+                                full_response_parts.append(text)
+                                yield text
+                    return
         except Exception as exc:
             logger.warning("Streaming dispatch failed (%s) — falling back to fast batch", exc)
 
         # Fallback to fast batch dispatch if streaming provider is unavailable
-        full_text = await self.call_llm_with_messages(model, messages, temperature, max_tokens)
+        full_text = await self.call_llm_with_messages(model, messages, temperature, max_tokens, user_id=user_id)
         chunk_size = 12
         for i in range(0, len(full_text), chunk_size):
             yield full_text[i : i + chunk_size]
             await asyncio.sleep(0.008)
-    async def _dispatch(self, model: str, messages: list, temperature: float, max_tokens: int) -> str:
+    async def _dispatch(self, model: str, messages: list, temperature: float, max_tokens: int, user_id: Optional[str] = None) -> str:
         try:
             if model in ("groq", "llama"):
                 return await asyncio.wait_for(self._call_groq(messages, temperature, max_tokens), timeout=12.0)
             if model in ("chatgpt", "openai", "gpt"):
-                return await asyncio.wait_for(self._call_openai(messages, temperature, max_tokens), timeout=12.0)
-            if model == "gemini":
-                return await asyncio.wait_for(self._call_gemini(messages, temperature), timeout=12.0)
+                user_key = self._resolve_user_api_key(user_id, "openai")
+                return await asyncio.wait_for(self._call_openai(messages, temperature, max_tokens, api_key=user_key), timeout=15.0)
+            if model in ("claude", "anthropic"):
+                user_key = self._resolve_user_api_key(user_id, "anthropic")
+                return await asyncio.wait_for(self._call_anthropic(messages, temperature, max_tokens, api_key=user_key), timeout=15.0)
+            if model in ("gemini", "google"):
+                user_key = self._resolve_user_api_key(user_id, "gemini")
+                return await asyncio.wait_for(self._call_gemini(messages, temperature, api_key=user_key), timeout=15.0)
             if model == "mistral":
                 return await asyncio.wait_for(self._call_mistral(messages, temperature), timeout=12.0)
             if model == "uniguru":
@@ -331,26 +380,47 @@ class LLMBridge:
             raise last_exc
         raise ValueError("Groq call failed on all candidate models")
 
-    async def _call_openai(self, messages: list, temperature: float, max_tokens: int) -> str:
-        if not self.openai_client:
+    async def _call_openai(self, messages: list, temperature: float, max_tokens: int, api_key: Optional[str] = None) -> str:
+        client = AsyncOpenAI(api_key=api_key) if (AsyncOpenAI and api_key) else self.openai_client
+        if not client:
             raise ValueError("OPENAI_API_KEY not configured")
-        resp = await self.openai_client.chat.completions.create(
-            model="gpt-3.5-turbo",
+        resp = await client.chat.completions.create(
+            model=getattr(self, "openai_model", "gpt-4o-mini"),
             messages=messages,
             temperature=temperature,
             max_tokens=max_tokens,
         )
         return resp.choices[0].message.content or ""
 
-    async def _call_gemini(self, messages: list, temperature: float) -> str:
+    async def _call_anthropic(self, messages: list, temperature: float, max_tokens: int, api_key: Optional[str] = None) -> str:
+        client = AsyncAnthropic(api_key=api_key) if (AsyncAnthropic and api_key) else self.anthropic_client
+        if not client:
+            raise ValueError("ANTHROPIC_API_KEY not configured")
+        system_parts = [m["content"] for m in messages if m.get("role") == "system"]
+        non_sys = [{"role": m["role"], "content": m["content"]} for m in messages if m.get("role") != "system"]
+        resp = await client.messages.create(
+            model=getattr(self, "anthropic_model", "claude-3-5-sonnet-latest"),
+            max_tokens=max_tokens,
+            temperature=temperature,
+            system="\n\n".join(system_parts) if system_parts else "",
+            messages=non_sys or [{"role": "user", "content": "Hello"}],
+        )
+        text_blocks = [getattr(b, "text", "") for b in (resp.content or []) if getattr(b, "type", "") == "text"]
+        return "".join(text_blocks)
+
+    async def _call_gemini(self, messages: list, temperature: float, api_key: Optional[str] = None) -> str:
         if not genai:
             raise ImportError("google-generativeai not installed")
+        effective_key = api_key or self.google_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+        if not effective_key:
+            raise ValueError("GEMINI_API_KEY not configured")
+        genai.configure(api_key=effective_key)
         prompt = "\n".join(
             f"{m['role'].upper()}: {m['content']}"
             for m in messages
             if m["role"] != "system"
         )
-        gem = genai.GenerativeModel("gemini-pro")
+        gem = genai.GenerativeModel("gemini-1.5-flash")
         result = await asyncio.to_thread(
             gem.generate_content, prompt,
             generation_config={"temperature": temperature},

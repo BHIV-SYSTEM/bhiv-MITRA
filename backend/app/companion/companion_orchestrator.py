@@ -316,6 +316,7 @@ class CompanionOrchestrator:
         trace_id: Optional[str] = None,
         page_context: Optional[Dict[str, Any]] = None,
         session_id: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> AsyncIterator[Dict[str, Any]]:
         """
         Canonical streaming pipeline for all Mitra conversational interactions.
@@ -706,6 +707,7 @@ class CompanionOrchestrator:
                         user_id=user_id,
                         extra_context=f"[REAL-TIME LIVE DATA CONTEXT]:\n{capability_result.summary}",
                         raw_message=message,
+                        model=model,
                     ):
                         response_text += token
                         yield {
@@ -834,7 +836,7 @@ class CompanionOrchestrator:
                 execution_id=ctx.execution_id,
                 capability="uniguru",
             )
-            async for token in self._stream_knowledge(resolved_message, user_id, raw_message=message):
+            async for token in self._stream_knowledge(resolved_message, user_id, raw_message=message, model=model):
                 response_text += token
                 yield {
                     "type": "assistant_delta",
@@ -864,7 +866,7 @@ class CompanionOrchestrator:
                 execution_id=ctx.execution_id,
                 capability="conversation",
             )
-            async for token in self._stream_conversation(resolved_message, user_id, raw_message=message):
+            async for token in self._stream_conversation(resolved_message, user_id, raw_message=message, model=model):
                 response_text += token
                 yield {
                     "type": "assistant_delta",
@@ -929,6 +931,7 @@ class CompanionOrchestrator:
         trace_id: Optional[str] = None,
         page_context: Optional[Dict[str, Any]] = None,
         session_id: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> CompanionResponse:
         """
         Non-streaming response wrapper delegating to canonical process_stream pipeline.
@@ -949,6 +952,7 @@ class CompanionOrchestrator:
             trace_id=trace_id,
             page_context=page_context,
             session_id=session_id,
+            model=model,
         ):
             etype = event.get("type")
             if etype == "message_start":
@@ -1084,6 +1088,7 @@ class CompanionOrchestrator:
         user_id: str,
         extra_context: Optional[str] = None,
         raw_message: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> AsyncIterator[str]:
         """Stream general LLM conversation tokens with full context & live web/market integration."""
         facts = await companion_memory.get_user_facts(user_id)
@@ -1165,9 +1170,10 @@ class CompanionOrchestrator:
         )
 
         raw_token_stream = llm_bridge.stream_llm_with_messages(
-            model=self._config.llm_provider,
+            model=(model if model and model != "auto" else self._config.llm_provider),
             messages=messages,
             temperature=0.7,
+            user_id=user_id,
         )
         async for token in filter_action_tokens(raw_token_stream):
             yield token
@@ -1209,6 +1215,7 @@ class CompanionOrchestrator:
         message: str,
         user_id: str,
         raw_message: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> AsyncIterator[str]:
         """Stream primary LLM for knowledge queries, preserving Mitra identity with educational depth."""
         facts = await companion_memory.get_user_facts(user_id)
@@ -1233,11 +1240,12 @@ class CompanionOrchestrator:
             current_user_message=message,
             raw_message=raw_message,
         )
-        primary = os.getenv("COMPANION_LLM_PROVIDER", self._config.llm_provider)
+        primary = (model if model and model != "auto" else os.getenv("COMPANION_LLM_PROVIDER", self._config.llm_provider))
         async for token in llm_bridge.stream_llm_with_messages(
             model=primary,
             messages=messages,
             temperature=0.5,
+            user_id=user_id,
         ):
             yield token
 
