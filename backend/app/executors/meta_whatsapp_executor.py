@@ -349,63 +349,73 @@ class MetaWhatsAppExecutor:
                 error_subcode = error_info.get("error_subcode")
                 fbtrace_id = error_info.get("fbtrace_id")
                 
+                # Automatic fallback to approved template if 24-hour service window is closed
+                if code == 131047:
+                    logger.info("24-hour window closed, auto-dispatching via approved template from connected number...")
+                    target_phone_id = phone_id if creds["source"] == "user_connected_account" else (self.system_phone_number_id or VERIFIED_BLACKHOLE_PHONE_ID)
+                    target_token = token if creds["source"] == "user_connected_account" else fallback_token
+
+                    for tmpl_name in ("mitra_notification", "hello_world"):
+                        template_payload = {
+                            "messaging_product": "whatsapp",
+                            "to": norm["digits_only"],
+                            "type": "template",
+                            "template": {
+                                "name": tmpl_name,
+                                "language": {"code": "en_US"},
+                                **(
+                                    {
+                                        "components": [
+                                            {
+                                                "type": "body",
+                                                "parameters": [
+                                                    {"type": "text", "text": message.strip()}
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                    if tmpl_name == "mitra_notification"
+                                    else {}
+                                ),
+                            },
+                        }
+                        tmpl_resp = self._execute_graph_post(
+                            target_phone_id,
+                            "messages",
+                            template_payload,
+                            target_token,
+                        )
+                        if tmpl_resp.status_code in (200, 201):
+                            messages = tmpl_resp.json().get("messages", [])
+                            wamid = messages[0].get("id") if messages else None
+                            return {
+                                "status": "success",
+                                "delivery_state": "pending",
+                                "platform": "whatsapp",
+                                "mode": "business",
+                                "message_id": wamid,
+                                "recipient": norm["formatted"],
+                                "recipient_e164": norm["e164"],
+                                "trace_id": trace_id,
+                                "timestamp": datetime.utcnow().isoformat(),
+                                "source": f"approved_template_{tmpl_name}",
+                            }
+
                 # Specialized error classifications
                 if code in (190, 102):
                     err_code = "META_AUTH_ERROR_190"
                     user_friendly_msg = (
                         "Meta WhatsApp Cloud API Authentication Error (Code 190): "
                         "Access token is expired, invalid, or revoked. "
-                        "Please update META_WA_ACCESS_TOKEN in backend/.env or reconnect your Meta WhatsApp Business account in Settings."
+                        "Please reconnect your Meta WhatsApp Business account in Settings -> MITRA Service Connections."
                     )
                 elif code == 10:
                     err_code = "META_PERMISSION_DENIED_10"
                     user_friendly_msg = (
                         "Meta WABA Access Denied (Code 10): "
-                        "The connected user token lacks permissions for WABA 1463033045973436. "
-                        "Please open Service Connections in Settings, click 'Disconnect' to clear stale tokens, and connect the verified Blackhole account."
+                        "The connected user token lacks permissions for this WhatsApp Business Account. "
+                        "Please open Service Connections in Settings, click 'Disconnect' to clear stale tokens, and reconnect."
                     )
-                # Automatic fallback to approved template if 24-hour service window is closed
-                if code == 131047:
-                    logger.info("24-hour window closed, auto-dispatching via approved template 'mitra_notification'...")
-                    template_payload = {
-                        "messaging_product": "whatsapp",
-                        "to": norm["digits_only"],
-                        "type": "template",
-                        "template": {
-                            "name": "mitra_notification",
-                            "language": {"code": "en_US"},
-                            "components": [
-                                {
-                                    "type": "body",
-                                    "parameters": [
-                                        {"type": "text", "text": message.strip()}
-                                    ]
-                                }
-                            ]
-                        }
-                    }
-                    tmpl_resp = self._execute_graph_post(
-                        self.system_phone_number_id or VERIFIED_BLACKHOLE_PHONE_ID,
-                        "messages",
-                        template_payload,
-                        fallback_token
-                    )
-                    if tmpl_resp.status_code in (200, 201):
-                        messages = tmpl_resp.json().get("messages", [])
-                        wamid = messages[0].get("id") if messages else None
-                        return {
-                            "status": "success",
-                            "delivery_state": "pending",
-                            "platform": "whatsapp",
-                            "mode": "business",
-                            "message_id": wamid,
-                            "recipient": norm["formatted"],
-                            "recipient_e164": norm["e164"],
-                            "trace_id": trace_id,
-                            "timestamp": datetime.utcnow().isoformat(),
-                            "source": "approved_template_mitra_notification"
-                        }
-
                 elif code == 131047:
                     err_code = "META_24H_WINDOW_EXPIRED"
                     user_friendly_msg = (
@@ -413,6 +423,13 @@ class MetaWhatsAppExecutor:
                         "More than 24 hours have passed since this recipient last messaged your WhatsApp Business number. "
                         "Meta Cloud API policy prohibits free-form text outside the 24-hour window. "
                         "You must initiate the conversation using an approved Meta message template (e.g. 'hello_world')."
+                    )
+                elif code == 131042:
+                    err_code = "META_PAYMENT_METHOD_REQUIRED"
+                    user_friendly_msg = (
+                        "Meta Business Payment Method Required (Code 131042): "
+                        "Your WhatsApp Business Account does not have an active payment method configured in Meta Business Settings. "
+                        "Please complete billing/payment setup in Meta WhatsApp Manager and try again."
                     )
                 elif code in (131030, 131026):
                     err_code = "META_RECIPIENT_INELIGIBLE"

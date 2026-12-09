@@ -594,19 +594,24 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
             redirect_uri: ""
           })
         })
-          .then((exchangeRes) => {
-            return exchangeRes.json().then((data) => {
-              if (exchangeRes.ok && data.status === 'connected') {
-                setWaBusinessConnected(true);
-                setWaBusinessPhone(data.display_phone_number || data.phone_number_id || '');
-                setWaBusinessWabaId(data.waba_id || '');
-                setWaVerifiedName(data.verified_name || '');
-                setWaCoexistenceMode(Boolean(data.coexistence_mode));
-                setStatusMessage(`WhatsApp Business Connected (${data.display_phone_number || 'Coexistence Active'})`);
-              } else {
-                setErrorMessage(data.detail || data.message || "Failed to exchange Meta authorization code.");
-              }
-            });
+          .then(async (exchangeRes) => {
+            const rawText = await exchangeRes.text();
+            let data: any = {};
+            try {
+              data = rawText ? JSON.parse(rawText) : {};
+            } catch {
+              data = { detail: rawText || `Server returned HTTP ${exchangeRes.status}` };
+            }
+            if (exchangeRes.ok && data.status === 'connected') {
+              setWaBusinessConnected(true);
+              setWaBusinessPhone(data.display_phone_number || data.phone_number_id || '');
+              setWaBusinessWabaId(data.waba_id || '');
+              setWaVerifiedName(data.verified_name || '');
+              setWaCoexistenceMode(Boolean(data.coexistence_mode));
+              setStatusMessage(`WhatsApp Business Connected (${data.display_phone_number || 'Coexistence Active'})`);
+            } else {
+              setErrorMessage(data.detail || data.message || "Failed to exchange Meta authorization code.");
+            }
           })
           .catch((err: any) => {
             setErrorMessage(err.message || "Network error exchanging Meta authorization code.");

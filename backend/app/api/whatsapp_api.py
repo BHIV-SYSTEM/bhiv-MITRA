@@ -390,6 +390,12 @@ async def exchange_embedded_signup_code(
         except Exception as exc:
             logger.warning(f"Error fetching phone numbers for WABA {waba_id}: {exc}")
 
+    if not waba_id and (not phone_number_id or phone_number_id == "unknown_phone_id"):
+        raise HTTPException(
+            status_code=400,
+            detail="No WhatsApp Business Account (WABA) or phone number was linked during Meta signup. Please select/create a WABA and verify your phone number via OTP, then try again."
+        )
+
     if not phone_number_id:
         phone_number_id = f"waba_phone_{waba_id}" if waba_id else "unknown_phone_id"
 
@@ -408,8 +414,10 @@ async def exchange_embedded_signup_code(
         except Exception as exc:
             logger.warning(f"Error subscribing WABA to webhooks: {exc}")
 
-    # 6. Store connection in ConnectedAccountService with encryption at rest
+    # 6. Clear any stale WhatsApp records for this user and store encrypted connection
     from app.services.connected_account_service import connected_account_service
+    connected_account_service.delete_connection(user_id=user_id, provider="whatsapp_business")
+    connected_account_service.delete_connection(user_id=user_id, provider="whatsapp")
     now_iso = datetime.utcnow().isoformat()
     extra_data = {
         "phone_number_id": phone_number_id,
