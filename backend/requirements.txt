@@ -15,10 +15,10 @@ pymongo==4.3.3
 # ── LLM Providers ──
 groq==0.4.1
 openai==1.3.0
-anthropic>=0.40.0
+anthropic==0.40.0
 
 # ── Messaging Protocols ──
-telethon>=1.36.0
+telethon==1.36.0
 
 # ── Auth & Security ──
 python-jose[cryptography]==3.3.0
