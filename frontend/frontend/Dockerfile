@@ -35,4 +35,4 @@ USER frontend
 
 EXPOSE 3000
 
-CMD ["serve", "-s", "build", "-l", "3000"]
+CMD ["serve", "--cors", "-s", "build", "-l", "3000"]
