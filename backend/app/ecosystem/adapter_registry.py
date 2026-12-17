@@ -118,6 +118,7 @@ def register_all_adapters():
     from app.ecosystem.adapters.setu_adapter import SETUAdapter
     from app.ecosystem.adapters.gurukul_adapter import GurukulAdapter
     from app.ecosystem.adapters.samruddhi_adapter import SamruddhiAdapter
+    from app.ecosystem.adapters.artha_adapter import ArthaAdapter
     from app.ecosystem.adapters.namami_gange_adapter import NamamiGangeAdapter
     from app.ecosystem.adapters.svacs_adapter import SVACSAdapter
     from app.ecosystem.adapters.uccis_adapter import UCCISAdapter
@@ -131,6 +132,7 @@ def register_all_adapters():
         ("SETU", SETUAdapter),
         ("Gurukul", GurukulAdapter),
         ("Samruddhi", SamruddhiAdapter),
+        ("ARTHA", ArthaAdapter),
         ("NamamiGange", NamamiGangeAdapter),
         ("SVACS", SVACSAdapter),
         ("UCCIS", UCCISAdapter),
@@ -144,3 +146,4 @@ def register_all_adapters():
         registry.register_adapter_class(name, cls)
 
     logger.info(f"Registered {len(adapters)} BHIV product adapters")
+    return registry

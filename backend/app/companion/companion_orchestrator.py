@@ -46,7 +46,13 @@ _CAPABILITY_INTENT_MAP: Dict[str, str] = {
     "balance":       "samruddhi",
     "trades":        "samruddhi",
     "transactions":  "samruddhi",
-    "artha":         "samruddhi",
+    "artha":         "artha",
+    "cfo_cockpit":   "artha",
+    "budgets":       "artha",
+    "cost_to_completion": "artha",
+    "scenarios":     "artha",
+    "decision_briefs": "artha",
+    "risk_signals":  "artha",
     "samachar":      "samachar",
     "news":          "samachar",
     "headlines":     "samachar",
@@ -551,8 +557,8 @@ class CompanionOrchestrator:
             intent = "setu"
             is_knowledge = False
         elif active_host_app == "artha":
-            capability_name = "samruddhi"
-            intent = "portfolio"
+            capability_name = "artha"
+            intent = "artha"
             is_knowledge = False
         else:
             capability_name = _CAPABILITY_INTENT_MAP.get(intent)
@@ -579,6 +585,7 @@ class CompanionOrchestrator:
                 "entities":     intent_data.get("entities", {}),
                 "dates":        intent_data.get("dates_times", {}),
                 "context":      intent_data.get("context", {}),
+                "page_context": page_context or {},
                 "user_id":      user_id,
                 "trace_id":     ctx.trace_id,
                 "execution_id": ctx.execution_id,
@@ -759,6 +766,14 @@ class CompanionOrchestrator:
                         "request_id": ctx.execution_id,
                         "delta": response_text,
                     }
+                elif capability_name == "artha":
+                    # Stream live ARTHA CFO summary or honest BLOCKED guardrail (never fabricate figures)
+                    response_text = capability_result.summary or "ARTHA data unavailable (BLOCKED)."
+                    yield {
+                        "type": "assistant_delta",
+                        "request_id": ctx.execution_id,
+                        "delta": response_text,
+                    }
                 elif capability_name == "samruddhi":
                     # Present clean financial portfolio summary
                     response_text = (
@@ -802,7 +817,10 @@ class CompanionOrchestrator:
                 )
             else:
                 err = capability_result.error if capability_result else "Unknown error"
-                response_text = personality_engine.build_capability_fail(err)
+                if capability_name == "artha" and capability_result and capability_result.summary:
+                    response_text = capability_result.summary
+                else:
+                    response_text = personality_engine.build_capability_fail(err)
                 yield {
                     "type": "assistant_delta",
                     "request_id": ctx.execution_id,

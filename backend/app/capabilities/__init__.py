@@ -29,6 +29,7 @@ def register_all_capabilities() -> None:
     from app.capabilities.uniguru_capability import UniGuruCapability
     from app.capabilities.setu_capability import SetuCapability
     from app.capabilities.samruddhi_capability import SamruddhiCapability
+    from app.capabilities.artha_capability import ArthaCapability
     from app.capabilities.samachar_capability import SamacharCapability
     from app.capabilities.github_capability import GitHubCapability
     from app.capabilities.setu_capability import SetuCapability
@@ -47,6 +48,7 @@ def register_all_capabilities() -> None:
         UniGuruCapability,
         SetuCapability,
         SamruddhiCapability,
+        ArthaCapability,
         SamacharCapability,
         GitHubCapability,
         SetuCapability,

@@ -1412,28 +1412,12 @@ export class ControlPlane {
       }
 
       // ── ARTHA FINANCIAL ANALYTICS DETECTION ────────────────────────────
+      // Preserve real backend capabilityResult & replyText; never inject hardcoded mock ledger figures.
       const isArthaQuery = hostCtx.host_app === 'artha'
-        || /\b(artha|tally|ledger|balance sheet|invoices?|credit|debit|financial analytics|accounts payable|receivable|cash flow|profit|loss|journal entry|audit)\b/i.test(trimmedText)
         || (capabilityResult && capabilityResult.capability === 'artha');
 
-      if (isArthaQuery && (!capabilityResult || capabilityResult.capability === 'artha')) {
-        intent = 'artha';
-        capabilityResult = {
-          capability: 'artha',
-          status: 'success',
-          summary: replyText,
-          data: {
-            capability: 'artha',
-            company_name: 'BHIV Enterprise Ledger (Tally Cloud)',
-            balance: 1248500,
-            transactions: [
-              { date: '2026-10-20', particulars: 'Sales Revenue - Batch 412', amount: 145000, type: 'credit' },
-              { date: '2026-10-18', particulars: 'Vendor Payout - Logistics Hub', amount: 48200, type: 'debit' },
-              { date: '2026-10-15', particulars: 'Inventory Ingress Settlement', amount: 89500, type: 'credit' },
-              { date: '2026-10-12', particulars: 'Tally Cloud Gateway Sync', amount: 12000, type: 'debit' }
-            ]
-          }
-        };
+      if (isArthaQuery && capabilityResult && capabilityResult.capability === 'artha') {
+        intent = capabilityResult.intent || 'artha';
       }
 
       // ── SAMRUDDHI WEALTH & PORTFOLIO DETECTION ─────────────────────────
