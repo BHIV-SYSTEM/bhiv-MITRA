@@ -115,10 +115,36 @@ export const authApi = {
 
   /** Initiate OAuth PKCE authorization flow */
   async startOAuth(provider: string = 'google', purpose: string = 'connect'): Promise<{ url: string; auth_url?: string; state: string }> {
-    const res = await fetch(`${getApiBase()}/api/oauth/${provider}/start?purpose=${encodeURIComponent(purpose)}`, {
+    let res = await fetch(`${getApiBase()}/api/oauth/${provider}/start?purpose=${encodeURIComponent(purpose)}`, {
       method: 'GET',
       headers: getAuthHeaders(),
     });
+    if (res.status === 401 && typeof localStorage !== 'undefined') {
+      const savedEmail = (localStorage.getItem('mitra_user_email') || '').trim();
+      const savedName = (localStorage.getItem('mitra_user_name') || '').trim();
+      if (savedEmail && savedEmail.includes('@') && !savedEmail.endsWith('@guest.local') && savedEmail !== 'guest@local') {
+        try {
+          const syncRes = await fetch(`${getApiBase()}/api/auth/ecosystem-login`, {
+            method: 'POST',
+            headers: {
+              ...getAuthHeaders({ includeAuth: false }),
+              'X-API-Key': getAuthHeaders({ includeAuth: false })['X-API-Key'] || 'bhiv-enterprise-key',
+            },
+            body: JSON.stringify({ email: savedEmail, name: savedName || savedEmail.split('@')[0], source_app: 'mitra_web' }),
+          });
+          if (syncRes.ok) {
+            const syncData = await syncRes.json();
+            if (syncData.token) {
+              setAuthToken(syncData.token);
+              res = await fetch(`${getApiBase()}/api/oauth/${provider}/start?purpose=${encodeURIComponent(purpose)}`, {
+                method: 'GET',
+                headers: getAuthHeaders(),
+              });
+            }
+          }
+        } catch {}
+      }
+    }
     return handleResponse<{ url: string; auth_url?: string; state: string }>(res);
   },
 

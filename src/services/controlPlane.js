@@ -45,6 +45,13 @@ function _getHostUserIdentity() {
     }
   }
   if (typeof localStorage !== 'undefined') {
+    const storedEmail = localStorage.getItem('mitra_user_email') || localStorage.getItem('user_email');
+    if (storedEmail) {
+      candidates.push({
+        email: storedEmail,
+        name: localStorage.getItem('mitra_user_name') || storedEmail.split('@')[0],
+      });
+    }
     for (const key of ['user', 'mitra_user', 'currentUser', 'authUser']) {
       try {
         const raw = localStorage.getItem(key);
@@ -65,6 +72,7 @@ function _pickBestStoredToken(hostUser) {
   if (typeof localStorage === 'undefined') return null;
   // Prefer explicit MITRA login tokens before generic 'token' (which may hold a guest or host-app JWT)
   const ordered = [
+    localStorage.getItem('mitra_auth_token'),
     localStorage.getItem('authToken'),
     localStorage.getItem('mitra_token'),
     localStorage.getItem('token'),
@@ -96,6 +104,7 @@ export async function ensureAuthToken(forceRefresh = false) {
     const existing = _pickBestStoredToken(hostUser);
     if (existing) return existing;
   } else {
+    localStorage.removeItem('mitra_auth_token');
     localStorage.removeItem('token');
     localStorage.removeItem('authToken');
     localStorage.removeItem('mitra_token');
@@ -121,6 +130,7 @@ export async function ensureAuthToken(forceRefresh = false) {
         const data = await res.json();
         const token = data.token || data.access_token;
         if (token) {
+          localStorage.setItem('mitra_auth_token', token);
           localStorage.setItem('authToken', token);
           localStorage.setItem('token', token);
           localStorage.setItem('mitra_token', token);
@@ -1625,7 +1635,7 @@ export class ControlPlane {
 
           try {
             const userId = contextStore.getUserId() || 'anonymous';
-            const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+            const token = localStorage.getItem('mitra_auth_token') || localStorage.getItem('authToken') || localStorage.getItem('mitra_token') || localStorage.getItem('token');
             const headers = {
               'Content-Type': 'application/json',
               'X-API-Key': 'bhiv-enterprise-key'
@@ -1918,7 +1928,7 @@ export class ControlPlane {
 
         // Register with Ashmit's Notification REST API (/api/v1/notifications/)
         try {
-          const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+          const token = localStorage.getItem('mitra_auth_token') || localStorage.getItem('authToken') || localStorage.getItem('mitra_token') || localStorage.getItem('token');
           const notifEndpoint = token ? `${getApiBaseUrl()}/api/v1/notifications/` : `${getApiBaseUrl()}/api/v1/notifications/guest`;
           fetch(notifEndpoint, {
             method: 'POST',

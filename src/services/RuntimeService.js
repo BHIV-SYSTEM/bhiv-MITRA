@@ -99,7 +99,7 @@ export class RuntimeService {
   async seedExistingReminders() {
     try {
       const headers = { 'Content-Type': 'application/json', 'X-API-Key': 'bhiv-enterprise-key' };
-      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+      const token = localStorage.getItem('mitra_auth_token') || localStorage.getItem('authToken') || localStorage.getItem('mitra_token') || localStorage.getItem('token');
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
       const userId = this.context.getUserId() || 'anonymous';
@@ -155,7 +155,7 @@ export class RuntimeService {
   async checkDueReminders() {
     try {
       const headers = { 'Content-Type': 'application/json', 'X-API-Key': 'bhiv-enterprise-key' };
-      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+      const token = localStorage.getItem('mitra_auth_token') || localStorage.getItem('authToken') || localStorage.getItem('mitra_token') || localStorage.getItem('token');
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
       const userId = this.context.getUserId() || 'anonymous';

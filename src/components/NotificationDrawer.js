@@ -118,7 +118,7 @@ export class NotificationDrawer {
         this.renderList();
         return;
       }
-      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+      const token = localStorage.getItem('mitra_auth_token') || localStorage.getItem('authToken') || localStorage.getItem('mitra_token') || localStorage.getItem('token');
       const headers = { 'X-API-Key': 'bhiv-enterprise-key' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -155,7 +155,7 @@ export class NotificationDrawer {
     this.renderList();
 
     try {
-      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+      const token = localStorage.getItem('mitra_auth_token') || localStorage.getItem('authToken') || localStorage.getItem('mitra_token') || localStorage.getItem('token');
       const headers = { 'Content-Type': 'application/json', 'X-API-Key': 'bhiv-enterprise-key' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 

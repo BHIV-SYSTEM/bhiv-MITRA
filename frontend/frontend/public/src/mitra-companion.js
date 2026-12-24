@@ -31,6 +31,15 @@ class MitraCompanion extends HTMLElement {
       if (userIdAttr && userIdAttr.trim()) {
         try { contextStore.setUserId(userIdAttr.trim()); } catch (e) {}
       }
+      const userEmailAttr = this.getAttribute('user-email');
+      const userNameAttr = this.getAttribute('user-name');
+      if (userEmailAttr && userEmailAttr.trim()) {
+        window.__MITRA_USER = {
+          ...(window.__MITRA_USER || {}),
+          email: userEmailAttr.trim(),
+          ...(userNameAttr && userNameAttr.trim() ? { name: userNameAttr.trim() } : {}),
+        };
+      }
 
       // Synchronously render UI immediately so the floating orb and chatbot window always mount without delay
       this.render();

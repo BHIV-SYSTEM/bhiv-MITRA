@@ -258,7 +258,7 @@ export class ConversationPanel {
         return;
       }
       
-      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+      const token = localStorage.getItem('mitra_auth_token') || localStorage.getItem('authToken') || localStorage.getItem('mitra_token') || localStorage.getItem('token');
       const headers = { 'X-API-Key': 'bhiv-enterprise-key' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -1726,7 +1726,7 @@ export class ConversationPanel {
           try {
             const userId = this.contextStore ? this.contextStore.getUserId() : 'anonymous';
             const headers = { 'Content-Type': 'application/json', 'X-API-Key': 'bhiv-enterprise-key' };
-            const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+            const token = localStorage.getItem('mitra_auth_token') || localStorage.getItem('authToken') || localStorage.getItem('mitra_token') || localStorage.getItem('token');
             if (token) headers['Authorization'] = `Bearer ${token}`;
             
             await fetch(`${getApiBaseUrl()}/api/pages/tasks/update?task_id=${encodeURIComponent(taskId)}&status=${newStatus}&user_id=${encodeURIComponent(userId)}`, {

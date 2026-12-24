@@ -87,6 +87,8 @@ export const setAuthToken = (token: string): void => {
     if (token) {
       localStorage.setItem(PRIMARY_AUTH_TOKEN_KEY, token);
       localStorage.setItem(LEGACY_AUTH_TOKEN_KEY, token);
+      localStorage.setItem('mitra_token', token);
+      localStorage.setItem('token', token);
     } else {
       clearAuthToken();
     }
@@ -103,6 +105,9 @@ export const clearAuthToken = (): void => {
   try {
     localStorage.removeItem(PRIMARY_AUTH_TOKEN_KEY);
     localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
+    localStorage.removeItem('mitra_token');
+    localStorage.removeItem('token');
+    localStorage.removeItem('jwt');
   } catch (err) {
     console.warn('Failed clearing auth token from storage:', err);
   }

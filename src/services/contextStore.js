@@ -118,7 +118,7 @@ export class ContextStore {
 
   _parseUserIdFromToken() {
     try {
-      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+      const token = localStorage.getItem('mitra_auth_token') || localStorage.getItem('authToken') || localStorage.getItem('mitra_token') || localStorage.getItem('token');
       if (!token) return null;
       const payloadB64 = token.split('.')[1];
       if (!payloadB64) return null;
@@ -148,7 +148,7 @@ export class ContextStore {
 
   _parseUserEmailFromToken() {
     try {
-      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+      const token = localStorage.getItem('mitra_auth_token') || localStorage.getItem('authToken') || localStorage.getItem('mitra_token') || localStorage.getItem('token');
       if (!token) return null;
       const payloadB64 = token.split('.')[1];
       if (!payloadB64) return null;
