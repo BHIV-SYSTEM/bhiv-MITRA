@@ -69,6 +69,11 @@ _CAPABILITY_INTENT_MAP: Dict[str, str] = {
     "create_issue":  "github",
     "list_prs":      "github",
     "list_commits":  "github",
+    "workflow":      "workflow",
+    "workflow_guide": "workflow",
+    "workflow_activity": "workflow",
+    "workflow_issue": "workflow",
+    "niyantran":     "workflow",
 }
 
 # Patterns for direct self-referential / identity questions

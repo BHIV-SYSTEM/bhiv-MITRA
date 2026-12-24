@@ -25,6 +25,14 @@ class IntentFlow:
             'device': ['device', 'desktop', 'mobile', 'tablet', 'xr'],
             'setu': ['setu', 'inventory', 'stock', 'order', 'orders', 'tea leaves', 'tally', 'supply'],
             'uniguru': ['uniguru', 'newton', 'laws of motion', 'energy', 'physics', 'science', 'math', 'equation', 'formula', 'concept'],
+            'workflow': [
+                'workflow', 'niyantran', 'parikshak', 'knowledge admin',
+                'start day', 'end day', 'set aim', 'daily aim', 'daily report',
+                'progress update', 'whatsapp task', 'register whatsapp',
+                'wfh', 'wfo', 'attendance', "yesterday's data", 'yesterdays data',
+                'yesterday data', 'last month data', 'this month data',
+                'my data', 'my workflow', 'report workflow issue', 'report issue',
+            ],
             'news': [
                 'news', 'samachar', 'headlines', 'articles', 'press', 'media',
                 'latest update', 'breaking news', 'top stories', 'current events',
@@ -48,6 +56,11 @@ class IntentFlow:
     def classify_intent(self, text: str) -> str:
         """Classify the primary intent from text with explicit action priority."""
         text_lower = text.lower().strip()
+
+        # Niyantran Workflow & personal date-activity queries (prioritized over generic whatsapp/calendar/task)
+        workflow_keywords = self.intent_patterns.get('workflow', [])
+        if any(kw in text_lower for kw in workflow_keywords):
+            return 'workflow'
 
         # Explicit messaging command overrides (prevents body words like 'meeting' from hijacking intent)
         if any(kw in text_lower for kw in ('send telegram', 'telegram message', 'msg on telegram', 'telegram to', 'telegram')):

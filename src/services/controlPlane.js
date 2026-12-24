@@ -213,6 +213,14 @@ export class ControlPlane {
       return { isCalendarIntent: false, isCreate: false };
     }
 
+    // Explicit guard: Workflow / Niyantran / help / troubleshooting / historical data queries must NEVER be hijacked as Calendar creation!
+    if (/\b(?:workflow|niyantran|parikshak|knowledge\s+admin|start\s+day|end\s+day|set\s+aim|daily\s+aim|daily\s+report|progress|wfh|wfo|attendance|yesterday'?s?|yesterdays|last\s+month|my\s+data|not\s+opening|won't\s+open|wont\s+open)\b/i.test(lower)) {
+      return { isCalendarIntent: false, isCreate: false };
+    }
+    if (/^\s*(?:why|how|where|can\s+i|help|guide|explain|tell\s+me)\b/i.test(lower) && !/\b(?:calendar|calnder|schedule|meeting|event|appointment|book)\b/i.test(lower)) {
+      return { isCalendarIntent: false, isCreate: false };
+    }
+
     // Normalize common typos and variations
     const normalized = lower
       .replace(/\b(nivermber|novermber|novmber|novembr)\b/g, 'november')
@@ -299,8 +307,8 @@ export class ControlPlane {
     const hasEventKeyword = /\b(trip|meeting|flight|appointment|doctor|travel|vacation|conference|interview|call|webinar|party|event|reminder)\b/i.test(normalized);
     const hasCalendarAction = /\b(calendar|schedule|book|plan|create event|add event|set meeting|add to calendar|set a task to calnder|set a task to calendar)\b/i.test(normalized);
 
-    const isCalendarIntent = isDateFound || hasEventKeyword || hasCalendarAction || /\b(calendar|calnder|schedule|my meetings|upcoming events)\b/i.test(normalized);
-    const isCreate = !isListOrView && (isDateFound || hasEventKeyword || hasCalendarAction);
+    const isCalendarIntent = hasEventKeyword || hasCalendarAction || /\b(calendar|calnder|schedule|my meetings|upcoming events)\b/i.test(normalized);
+    const isCreate = !isListOrView && (hasEventKeyword || hasCalendarAction);
 
     // End time: 1 hour after start
     const endDate = new Date(targetDate.getTime() + 3600000);
