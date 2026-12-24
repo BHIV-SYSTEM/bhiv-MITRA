@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr
 
-from app.core.security import bearer_scheme, create_access_token, verify_token_string, rate_limit
+from app.core.security import bearer_scheme, create_access_token, verify_token_string, rate_limit, verify_api_key
 from app.services.auth_service import UserAlreadyExistsError, auth_service
 
 
@@ -26,6 +26,12 @@ class LoginRequest(BaseModel):
     email: EmailStr
     password: str
     tenant_id: Optional[str] = "default_tenant"
+
+
+class EcosystemLoginRequest(BaseModel):
+    email: EmailStr
+    name: Optional[str] = None
+    source_app: Optional[str] = "ecosystem"
 
 
 class AuthUser(BaseModel):
@@ -193,3 +199,22 @@ async def guest_auth(request: Request):
             "org_id": "bhiv_default"
         },
     }
+
+
+@router.post("/api/auth/ecosystem-login", response_model=AuthResponse)
+async def ecosystem_login(
+    body: EcosystemLoginRequest,
+    request: Request,
+    _: str = Depends(verify_api_key),
+):
+    """
+    Bind an embedded MITRA companion session to the host app's logged-in email.
+    Protected by verify_api_key and per-IP rate limiting.
+    """
+    rate_limit(request, max_requests=30, window_seconds=60)
+    user = await auth_service.get_or_create_ecosystem_user(
+        email=str(body.email),
+        name=body.name,
+    )
+    token = create_access_token(data=_token_payload(user))
+    return {"token": token, "user": user}

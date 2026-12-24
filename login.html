@@ -513,6 +513,7 @@
                 const user  = data.user || { id: data.id, name: data.name, email: emailVal };
 
                 localStorage.setItem('authToken', token);
+                localStorage.setItem('token', token);
                 localStorage.setItem('user', JSON.stringify(user));
                 localStorage.setItem('mitra_user_id', user.id || user._id || '');
 
@@ -562,6 +563,7 @@
                 const token = data.token || data.access_token;
                 const user = data.user || { id: data.id, name: email.split('@')[0], email: email };
                 localStorage.setItem('authToken', token);
+                localStorage.setItem('token', token);
                 localStorage.setItem('user', JSON.stringify(user));
                 localStorage.setItem('mitra_user_id', user.id || user._id || '');
                 localStorage.setItem('mitra_user', JSON.stringify({ name: user.name || email.split('@')[0], email: email }));

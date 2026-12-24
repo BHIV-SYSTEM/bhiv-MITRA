@@ -199,5 +199,28 @@ class AuthService:
             return None
         return _public_user(document)
 
+    async def get_or_create_ecosystem_user(self, *, email: str, name: Optional[str] = None) -> Dict[str, str]:
+        """Find or provision a real user account for a verified ecosystem email."""
+        normalized_email = _normalize_email(email)
+        existing = await self._find_user_by_email(normalized_email)
+        if existing:
+            await self._update_last_login(str(existing["_id"]))
+            return _public_user(existing)
+
+        clean_name = _clean_name(name or normalized_email.split("@")[0] or "User")
+        if len(clean_name) < 2:
+            clean_name = f"{clean_name} User"
+        try:
+            return await self.create_user(
+                name=clean_name,
+                email=normalized_email,
+                password=secrets.token_urlsafe(32),
+            )
+        except UserAlreadyExistsError:
+            existing = await self._find_user_by_email(normalized_email)
+            if existing:
+                return _public_user(existing)
+            raise
+
 
 auth_service = AuthService()
