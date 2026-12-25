@@ -565,6 +565,10 @@ class CompanionOrchestrator:
             capability_name = "artha"
             intent = "artha"
             is_knowledge = False
+        elif active_host_app == "workflow" and intent not in ("email", "whatsapp", "telegram", "instagram", "news", "samachar", "github", "calendar"):
+            capability_name = "workflow"
+            intent = "workflow"
+            is_knowledge = False
         else:
             capability_name = _CAPABILITY_INTENT_MAP.get(intent)
             is_knowledge = self._is_knowledge_query(resolved_message, intent)

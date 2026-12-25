@@ -141,9 +141,10 @@ export class ContextStore {
 
   getUserEmail() {
     return this.state.userEmail
+      || (typeof window !== 'undefined' && window.__MITRA_USER_EMAIL__ ? String(window.__MITRA_USER_EMAIL__).trim() : null)
       || (typeof localStorage !== 'undefined' ? (localStorage.getItem('mitra_user_email') || localStorage.getItem('user_email') || localStorage.getItem('email')) : null)
       || this._parseUserEmailFromToken()
-      || 'ashwini@blackholeinfiverse.com';
+      || null;
   }
 
   _parseUserEmailFromToken() {

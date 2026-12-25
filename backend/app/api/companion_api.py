@@ -81,13 +81,18 @@ async def companion_chat(
         return JSONResponse(status_code=400, content={"error": "message is required"})
 
     target_session_id = request.session_id or request.conversation_id
+    # Inject verified JWT email server-side (never trusting client-supplied _authenticated_email)
+    safe_page_context = dict(request.page_context or {})
+    safe_page_context.pop("_authenticated_email", None)
+    if not current_user.get("is_guest") and current_user.get("email"):
+        safe_page_context["_authenticated_email"] = str(current_user["email"]).strip()
     try:
         response = await companion_orchestrator.process(
             user_id=auth_user_id,
             message=request.message.strip(),
             platform=request.platform,
             device=request.device,
-            page_context=request.page_context,
+            page_context=safe_page_context,
             session_id=target_session_id,
             model=request.model,
         )
@@ -120,6 +125,10 @@ async def companion_chat_stream(
         return JSONResponse(status_code=400, content={"error": "message is required"})
 
     target_session_id = request.session_id or request.conversation_id
+    safe_page_context = dict(request.page_context or {})
+    safe_page_context.pop("_authenticated_email", None)
+    if not current_user.get("is_guest") and current_user.get("email"):
+        safe_page_context["_authenticated_email"] = str(current_user["email"]).strip()
     async def event_generator():
         import json
         try:
@@ -128,7 +137,7 @@ async def companion_chat_stream(
                 message=request.message.strip(),
                 platform=request.platform,
                 device=request.device,
-                page_context=request.page_context,
+                page_context=safe_page_context,
                 session_id=target_session_id,
                 model=request.model,
             ):

@@ -30,7 +30,8 @@ class IntentFlow:
                 'start day', 'end day', 'set aim', 'daily aim', 'daily report',
                 'progress update', 'whatsapp task', 'register whatsapp',
                 'wfh', 'wfo', 'attendance', "yesterday's data", 'yesterdays data',
-                'yesterday data', 'last month data', 'this month data',
+                'yesterday data', "last month's data", 'last months data', 'last month data',
+                "this month's data", 'this month data', "last week's data", 'last week data',
                 'my data', 'my workflow', 'report workflow issue', 'report issue',
             ],
             'news': [

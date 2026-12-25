@@ -36,6 +36,12 @@ function _isTokenValid(token) {
 function _getHostUserIdentity() {
   if (typeof window === 'undefined') return null;
   const candidates = [window.__MITRA_USER];
+  if (window.__MITRA_USER_EMAIL__) {
+    candidates.push({
+      email: String(window.__MITRA_USER_EMAIL__).trim(),
+      name: (typeof localStorage !== 'undefined' && localStorage.getItem('mitra_user_name')) || undefined,
+    });
+  }
   if (typeof document !== 'undefined') {
     const el = document.querySelector('mitra-companion');
     if (el) {
@@ -214,10 +220,10 @@ export class ControlPlane {
     }
 
     // Explicit guard: Workflow / Niyantran / help / troubleshooting / historical data queries must NEVER be hijacked as Calendar creation!
-    if (/\b(?:workflow|niyantran|parikshak|knowledge\s+admin|start\s+day|end\s+day|set\s+aim|daily\s+aim|daily\s+report|progress|wfh|wfo|attendance|yesterday'?s?|yesterdays|last\s+month|my\s+data|not\s+opening|won't\s+open|wont\s+open)\b/i.test(lower)) {
+    if (/\b(?:workflow|niyantran|parikshak|knowledge\s+admin|start\s+day|end\s+day|set\s+aim|daily\s+aim|daily\s+report|report|data|progress|aim|aims|task|tasks|blocker|blockers|hours|login|wfh|wfo|attendance|yesterday'?s?|yesterdays|last\s+month|last\s+week|this\s+month|my\s+data|not\s+opening|won't\s+open|wont\s+open)\b/i.test(lower)) {
       return { isCalendarIntent: false, isCreate: false };
     }
-    if (/^\s*(?:why|how|where|can\s+i|help|guide|explain|tell\s+me)\b/i.test(lower) && !/\b(?:calendar|calnder|schedule|meeting|event|appointment|book)\b/i.test(lower)) {
+    if (/^\s*(?:why|how|did|was|is|can't|cannot|where|can\s+i|help|guide|explain|tell\s+me)\b/i.test(lower) && !/\b(?:add\s+to\s+calendar|create\s+(?:an?\s+)?event|schedule\s+(?:a\s+)?(?:meeting|call|event)|open\s+calendar|my\s+calendar)\b/i.test(lower)) {
       return { isCalendarIntent: false, isCreate: false };
     }
 
@@ -397,11 +403,15 @@ export class ControlPlane {
       const hostCtx = this.getHostContext();
 
       // Build payload strictly adhering to OpenAPI `CompanionChatRequest`
+      const extraPageCtx = (typeof window !== 'undefined' && window.__MITRA_PAGE_CONTEXT__ && typeof window.__MITRA_PAGE_CONTEXT__ === 'object')
+        ? window.__MITRA_PAGE_CONTEXT__
+        : {};
       const payload = {
         message: text,
         platform: 'web',
         device: 'browser',
         page_context: {
+          ...extraPageCtx,
           host_app: hostCtx.host_app,
           current_page: hostCtx.current_page
         }
@@ -1025,8 +1035,12 @@ export class ControlPlane {
       }
 
       // ── CALENDAR (List events, Schedule, Plan My Day, or Natural Language Dates) ──
-      const parsedCal = this.parseCalendarEvent(preText);
-      const isExplicitCalendarKeyword = /\b(calendar|calnder|schedule|my meetings|upcoming events|plan my day|what's on my calendar|what is on my calendar)\b/i.test(preText);
+      const isWorkflowHost = hostCtx.host_app === 'workflow';
+      const isExplicitWorkflowCalendarRequest = /\b(add to calendar|create (?:an? )?event|schedule (?:a )?(?:meeting|call|event)|open calendar|my calendar)\b/i.test(preText);
+      const parsedCal = (!isWorkflowHost || isExplicitWorkflowCalendarRequest) ? this.parseCalendarEvent(preText) : { isCalendarIntent: false, isCreate: false };
+      const isExplicitCalendarKeyword = isWorkflowHost
+        ? isExplicitWorkflowCalendarRequest
+        : /\b(calendar|calnder|schedule|my meetings|upcoming events|plan my day|what's on my calendar|what is on my calendar)\b/i.test(preText);
 
       if (parsedCal?.isCalendarIntent || isExplicitCalendarKeyword) {
         eventBus.emit('runtime.thinking', { stage: 'UniGuru evaluating calendar schedule' });
