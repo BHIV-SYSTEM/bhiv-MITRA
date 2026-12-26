@@ -506,8 +506,12 @@ class WorkflowCapability(BaseCapability):
             or os.getenv("WORKFLOW_API_BASE")
             or os.getenv("NIYANTRAN_API_BASE")
             or ""
-        ).strip().rstrip("/")
-        service_key = (os.getenv("MITRA_SERVICE_KEY") or os.getenv("WORKFLOW_SERVICE_KEY") or "").strip()
+        ).strip().strip('"').strip("'").rstrip("/")
+        service_key = (
+            os.getenv("MITRA_SERVICE_KEY")
+            or os.getenv("WORKFLOW_SERVICE_KEY")
+            or ""
+        ).strip().strip('"').strip("'")
         return base, service_key
 
     async def _fetch_activity(

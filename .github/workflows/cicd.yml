@@ -111,6 +111,13 @@ jobs:
             echo "GITHUB_CLIENT_SECRET=${{ secrets.MITRA_GH_CLIENT_SECRET }}" >> backend/.env
           fi
           echo "GITHUB_REDIRECT_URI=https://mitra.blackholeinfiverse.com/api/auth/github/callback" >> backend/.env
+          if [ -n "${{ secrets.WORKFLOW_API_BASE_URL }}" ]; then
+            echo "WORKFLOW_API_BASE_URL=${{ secrets.WORKFLOW_API_BASE_URL }}" >> backend/.env
+          fi
+          if [ -n "${{ secrets.MITRA_SERVICE_KEY }}" ]; then
+            echo "MITRA_SERVICE_KEY=${{ secrets.MITRA_SERVICE_KEY }}" >> backend/.env
+          fi
+          sed -i 's/\r$//' backend/.env
 
       - name: Tar deployment files
         run: |
